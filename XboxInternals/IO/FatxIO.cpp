@@ -1,4 +1,5 @@
 #include "FatxIO.h"
+#include "../Fatx/FatxDrive.h"
 
 FatxIO::FatxIO(DeviceIO *device, FatxFileEntry *entry) : entry(entry), device(device)
 {
@@ -194,59 +195,101 @@ void FatxIO::WriteBytes(BYTE *buffer, DWORD len)
 
 std::vector<DWORD> FatxIO::getFreeClusters(Partition *part, DWORD count)
 {
-    std::vector<DWORD> freeClusters(count);
-    std::vector<Range> consecutiveClusters;
-    std::vector<Range> usedRanges;
+    if (count == 0)
+        return std::vector<DWORD>();
+
+    // Free space is scanned lazily. The old implementation retained every free cluster number,
+    // which consumed roughly 500 MiB on a nearly empty 2 TiB/16 KiB FATX partition.
+    if (!part->freeSpaceScanned)
+        part->drive->GetFreeMemory(part);
 
     // check to see if we have enough free clusters left
-    if (count > part->freeClusters.size())
+    if (count > part->freeClusterCount)
     {
         std::stringstream ss;
         ss << "FATX: Out of memory. There are only ";
-        ss << ByteSizeToString(part->freeClusters.size() * part->clusterSize).c_str();
+        ss << ByteSizeToString(part->freeClusterCount * part->clusterSize).c_str();
         ss << " of free memory remaining on this partition.\n";
 
         throw ss.str();
     }
 
-    // get the consecutive clusters
-    GetConsecutive(part->freeClusters, consecutiveClusters);
-
-    // sort the consecutive clusters so that the longest ranges are at the beginning
-    std::sort(consecutiveClusters.begin(), consecutiveClusters.end(), compareRanges);
-
-    // first get clusters that are consecutive
-    DWORD i = 0, currentIndex = 0;
-    while (count > 0 && i < consecutiveClusters.size())
+    std::vector<DWORD> freeClusters;
+    freeClusters.reserve(count);
+    DWORD remaining = count;
+    while (remaining > 0)
     {
-        // get the amount of clusters to copy from the consecutive cluster range
-        DWORD clustersToCopy = (count > consecutiveClusters.at(i).len) ? consecutiveClusters.at(
-                    i).len : count;
-        std::vector<DWORD>::iterator rangeStart = part->freeClusters.begin() + consecutiveClusters.at(
-                    i).start;
+        // Prefer the largest run so each file gets the fewest possible fragments.
+        auto range = std::max_element(part->freeClusterRanges.begin(), part->freeClusterRanges.end(),
+                [](const FatxClusterRange &a, const FatxClusterRange &b) {
+            return a.length < b.length;
+        });
+        if (range == part->freeClusterRanges.end())
+            throw std::string("FATX: Free-cluster range map is inconsistent.\n");
 
-        // get that calculated amount of consecutive clusters
-        std::copy(rangeStart, rangeStart + clustersToCopy, freeClusters.begin() + currentIndex);
-
-        Range r = { consecutiveClusters.at(i).start, clustersToCopy };
-        usedRanges.push_back(r);
-
-        count -= clustersToCopy;
-        currentIndex += clustersToCopy;
-        i++;
+        const DWORD take = std::min(remaining, range->length);
+        for (DWORD i = 0; i < take; i++)
+            freeClusters.push_back(range->start + i);
+        range->start += take;
+        range->length -= take;
+        remaining -= take;
+        if (range->length == 0)
+            part->freeClusterRanges.erase(range);
     }
 
-    // remove all of the used clusters
-    for (DWORD i = 0; i < usedRanges.size(); i++)
-        part->freeClusters.erase(part->freeClusters.begin() + usedRanges.at(i).start,
-                part->freeClusters.begin() + usedRanges.at(i).start + usedRanges.at(i).len);
-
-    // if we still need more clusters, then we'll just copy over non-consecutive ones that are left
-    std::copy(part->freeClusters.begin(), part->freeClusters.begin() + count,
-              freeClusters.begin() + currentIndex);
-    part->freeClusters.erase(part->freeClusters.begin(), part->freeClusters.begin() + count);
-
+    part->freeClusterCount -= count;
+    part->freeMemory = part->freeClusterCount * static_cast<UINT64>(part->clusterSize);
     return freeClusters;
+}
+
+void FatxIO::ReleaseClusters(DeviceIO *device, Partition *part, std::vector<DWORD> clusters)
+{
+    if (clusters.empty())
+        return;
+
+    std::sort(clusters.begin(), clusters.end());
+    clusters.erase(std::unique(clusters.begin(), clusters.end()), clusters.end());
+    SetAllClusters(device, part, clusters, FAT_CLUSTER_AVAILABLE);
+
+    // If no free-space scan has happened yet, leave the compact map uninitialised. The later scan
+    // will see the newly freed FAT entries and build the correct ranges in one pass.
+    if (!part->freeSpaceScanned)
+        return;
+
+    DWORD start = clusters.front();
+    DWORD length = 1;
+    for (size_t i = 1; i < clusters.size(); i++)
+    {
+        if (clusters.at(i) == start + length)
+            length++;
+        else
+        {
+            part->freeClusterRanges.push_back({ start, length });
+            start = clusters.at(i);
+            length = 1;
+        }
+    }
+    part->freeClusterRanges.push_back({ start, length });
+
+    std::sort(part->freeClusterRanges.begin(), part->freeClusterRanges.end(),
+            [](const FatxClusterRange &a, const FatxClusterRange &b) { return a.start < b.start; });
+    std::vector<FatxClusterRange> merged;
+    for (const FatxClusterRange &range : part->freeClusterRanges)
+    {
+        if (!merged.empty() && range.start <= merged.back().start + merged.back().length)
+        {
+            const UINT64 end = std::max<UINT64>(merged.back().start + merged.back().length,
+                    static_cast<UINT64>(range.start) + range.length);
+            merged.back().length = static_cast<DWORD>(end - merged.back().start);
+        }
+        else
+            merged.push_back(range);
+    }
+    part->freeClusterRanges.swap(merged);
+    part->freeClusterCount = 0;
+    for (const FatxClusterRange &range : part->freeClusterRanges)
+        part->freeClusterCount += range.length;
+    part->freeMemory = part->freeClusterCount * static_cast<UINT64>(part->clusterSize);
 }
 
 void FatxIO::SetAllClusters(DeviceIO *device, Partition *part, std::vector<DWORD> &clusters,
@@ -356,6 +399,12 @@ void FatxIO::ReplaceFile(std::string sourcePath, void (*progress)(void *, DWORD,
 
     if (fileSize == 0)
     {
+        if (!entry->clusterChain.empty())
+            ReleaseClusters(device, entry->partition, entry->clusterChain);
+        entry->clusterChain.clear();
+        entry->startingCluster = 0;
+        entry->fileSize = 0;
+        WriteEntryToDisk();
         inFile.Close();
         if (progress)
             progress(arg, 1, 1);
@@ -379,7 +428,7 @@ void FatxIO::ReplaceFile(std::string sourcePath, void (*progress)(void *, DWORD,
                   clustersToFree.begin());
 
         // set all of those clusters to free
-        SetAllClusters(device, entry->partition, clustersToFree, FAT_CLUSTER_AVAILABLE);
+        ReleaseClusters(device, entry->partition, clustersToFree);
 
         // erase the now freed ones from the chain
         entry->clusterChain.erase(entry->clusterChain.begin() + clusterCount, entry->clusterChain.end());
@@ -565,6 +614,17 @@ void FatxIO::GetConsecutive(std::vector<DWORD> &list, std::vector<Range> &outRan
 
 void FatxIO::SaveFile(std::string savePath, void(*progress)(void*, DWORD, DWORD), void *arg)
 {
+    // Zero-byte FATX files have no cluster chain. Create the local file before attempting to seek
+    // or construct read ranges from the (correctly empty) chain.
+    if (entry->fileSize == 0)
+    {
+        FileIO outFile(savePath, true);
+        outFile.Close();
+        if (progress)
+            progress(arg, 1, 1);
+        return;
+    }
+
     // get the current position
     UINT64 pos;
     UINT64 originalPos = device->GetPosition();
@@ -616,14 +676,6 @@ void FatxIO::SaveFile(std::string savePath, void(*progress)(void*, DWORD, DWORD)
 
     // open the new file
     FileIO outFile(savePath, true);
-
-    if (entry->fileSize == 0)
-    {
-        outFile.Close();
-        if (progress)
-            progress(arg, 1, 1);
-        return;
-    }
 
     // read all the data in
     for (DWORD i = 0; i < readRanges.size(); i++)

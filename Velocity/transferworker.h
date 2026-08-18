@@ -1,0 +1,78 @@
+#ifndef TRANSFERWORKER_H
+#define TRANSFERWORKER_H
+
+#include <QElapsedTimer>
+#include <QList>
+#include <QMutex>
+#include <QObject>
+#include <QWaitCondition>
+
+#include "Fatx/FatxDrive.h"
+#include "transfertypes.h"
+
+class TransferWorker : public QObject
+{
+    Q_OBJECT
+
+public:
+    TransferWorker(VelocityTransferDirection direction, FatxDrive *drive,
+            QString localRoot, QString fatxRoot, QList<VelocityTransferItem> items);
+
+    void requestPause(bool paused);
+    void requestCancel();
+    void resolveOverwrite(VelocityOverwriteDecision decision);
+
+public slots:
+    void run();
+
+signals:
+    void currentItemChanged(const QString &path);
+    void currentFileProgressChanged(quint64 bytesDone, quint64 bytesTotal);
+    void progressChanged(int filesDone, int filesTotal, quint64 bytesDone, quint64 bytesTotal,
+            double bytesPerSecond, qint64 etaSeconds);
+    void overwriteRequested(const QString &source, const QString &destination, bool directory);
+    void finished(bool cancelled, const QString &error);
+
+private:
+    enum class OverwritePolicy
+    {
+        Ask,
+        ReplaceAll,
+        SkipAll
+    };
+
+    static void backendProgress(void *context, DWORD current, DWORD total);
+    void onBackendProgress(DWORD current, DWORD total);
+    void waitWhilePaused();
+    bool cancellationRequested();
+    VelocityOverwriteDecision askOverwrite(const QString &source, const QString &destination,
+            bool directory);
+    bool copyLocalItemToFatx(const VelocityTransferItem &item);
+    bool copyFatxItemToLocal(const VelocityTransferItem &item);
+    QString fatxDestinationPath(const QString &relativePath) const;
+    void emitProgress(quint64 currentFileBytes = 0);
+
+    VelocityTransferDirection direction;
+    FatxDrive *drive;
+    QString localRoot;
+    QString fatxRoot;
+    QList<VelocityTransferItem> items;
+
+    QMutex stateMutex;
+    QWaitCondition pauseCondition;
+    QWaitCondition overwriteCondition;
+    bool paused = false;
+    bool cancelRequested = false;
+    bool overwritePending = false;
+    VelocityOverwriteDecision overwriteDecision = VelocityOverwriteDecision::Skip;
+    OverwritePolicy overwritePolicy = OverwritePolicy::Ask;
+
+    QElapsedTimer timer;
+    quint64 totalBytes = 0;
+    quint64 completedBytes = 0;
+    quint64 currentFileSize = 0;
+    int totalFiles = 0;
+    int completedFiles = 0;
+};
+
+#endif // TRANSFERWORKER_H

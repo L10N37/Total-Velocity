@@ -20,9 +20,9 @@ QMAKE_CXXFLAGS = -O3
 # linking against botan (and adding to include path)
 win32 {
     PLATFORM_BUILD_NAME = Win
-    LIBS += C:/botan/lib/libbotan-3.a
-    PRE_TARGETDEPS += C:/botan/lib/libbotan-3.a
-    INCLUDEPATH += C:/botan/include/botan-3/
+    LIBS += C:/msys64/ucrt64/lib/libbotan-3.a
+    PRE_TARGETDEPS += C:/msys64/ucrt64/lib/libbotan-3.a
+    INCLUDEPATH += C:/msys64/ucrt64/include/botan-3/
 }
 macx {
     PLATFORM_BUILD_NAME = OSX

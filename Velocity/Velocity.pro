@@ -7,7 +7,7 @@
 QT       += core gui network xml widgets
 
 # application
-TARGET = Velocity
+TARGET = Total-Velocity
 TEMPLATE = app
 
 CONFIG += c++20
@@ -21,8 +21,9 @@ DEFINES += VERSION=\\\"$$VERSION\\\"
 # linking against botan (and adding to include path)
 win32 {
     PLATFORM_BUILD_NAME = Win
-    LIBS += -LC:/botan/lib/ -lbotan-3
-    INCLUDEPATH += C:/botan/include/botan-3
+    LIBS += -LC:/msys64/ucrt64/lib/ -lbotan-3
+    LIBS += -lshell32 -ladvapi32
+    INCLUDEPATH += C:/msys64/ucrt64/include/botan-3
     RC_FILE = velocity.rc
 }
 macx {
@@ -98,7 +99,10 @@ SOURCES += main.cpp \
     securitysectordialog.cpp \
     nightcharts.cpp \
     dragdroptreewidget.cpp \
-    flashdriveconfigdatadialog.cpp
+    flashdriveconfigdatadialog.cpp \
+    transferworker.cpp \
+    transferqueuedialog.cpp \
+    windowselevation.cpp
 
 HEADERS  += mainwindow.h \
     packageviewer.h \
@@ -122,7 +126,7 @@ HEADERS  += mainwindow.h \
     profilecreatorwizard.h \
     themecreationwizard.h \
     gameadderdialog.h \
-    avatarassetdownloader.h \
+    AvatarAssetDownloader.h \
     gpddownloader.h \
     titleidfinder.h \
     titleidfinderdialog.h \
@@ -149,7 +153,11 @@ HEADERS  += mainwindow.h \
     securitysectordialog.h \
     nightcharts.h \
     dragdroptreewidget.h \
-    flashdriveconfigdatadialog.h
+    flashdriveconfigdatadialog.h \
+    transfertypes.h \
+    transferworker.h \
+    transferqueuedialog.h \
+    windowselevation.h
 
 FORMS    += mainwindow.ui \
     packageviewer.ui \
@@ -185,7 +193,6 @@ FORMS    += mainwindow.ui \
     stfsvolumedescriptordialog.ui \
     multiprogressdialog.ui \
     ytgrdialog.ui \
-    deviceviewer.ui \
     clustertooldialog.ui \
     fatxfiledialog.ui \
     partitiondialog.ui \

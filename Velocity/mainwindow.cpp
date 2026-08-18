@@ -19,14 +19,10 @@ MainWindow::MainWindow(QList<QUrl> arguments, QWidget *parent) : QMainWindow(par
     ui->mdiArea->setAcceptDrops(false);
     setAcceptDrops(true);
 
-    ui->statusBar->showMessage("Welcome to Velocity!", 10000);
+    ui->statusBar->showMessage("Welcome to Total Velocity!", 10000);
 
     LoadAllPlugins();
 
-    GitHubCommitsDialog *dialog = new GitHubCommitsDialog(this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    QtHelpers::AddSubWindow(ui->mdiArea, dialog);
-    dialog->show();
 
     pluginManager = new QNetworkAccessManager(this);
     connect(pluginManager, SIGNAL(finished(QNetworkReply*)), this,
@@ -37,7 +33,6 @@ MainWindow::MainWindow(QList<QUrl> arguments, QWidget *parent) : QMainWindow(par
     manager = new QNetworkAccessManager(this);
     connect(manager, SIGNAL(finished(QNetworkReply*)), this,
             SLOT(versionReplyFinished(QNetworkReply*)));
-    manager->get(QNetworkRequest(QUrl("http://velocity.expetelek.com/app.data")));
 
     LoadFiles(arguments);
 }
@@ -244,7 +239,7 @@ void MainWindow::on_actionDevice_Viewer_triggered()
 
 void MainWindow::on_actionView_Wiki_triggered()
 {
-    QDesktopServices::openUrl(QUrl("https://github.com/hetelek/Velocity/wiki"));
+    QDesktopServices::openUrl(QUrl("https://github.com/L10N37/Total-Velocity/wiki"));
 }
 
 void MainWindow::PluginFinished()
@@ -823,7 +818,7 @@ void MainWindow::on_actionProfile_Cleaner_triggered()
 
 void MainWindow::on_actionCheck_For_Updates_triggered()
 {
-    manager->get(QNetworkRequest(QUrl("http://velocity.expetelek.com/app.data")));
+    QDesktopServices::openUrl(QUrl("https://github.com/L10N37/Total-Velocity/releases"));
 }
 
 void MainWindow::on_actionSVOD_System_triggered()

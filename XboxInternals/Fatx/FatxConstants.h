@@ -92,6 +92,12 @@ struct FatxFileEntry
     std::string path;
 };
 
+struct FatxClusterRange
+{
+    DWORD start;
+    DWORD length;
+};
+
 struct Partition
 {
     std::string name;
@@ -117,7 +123,9 @@ struct Partition
     DWORD fatEntryShift;
     UINT64 allocationTableSize;
     UINT64 freeMemory;
-    std::vector<DWORD> freeClusters;
+    UINT64 freeClusterCount;
+    bool freeSpaceScanned;
+    std::vector<FatxClusterRange> freeClusterRanges;
 };
 
 enum FatxDirentAttributes

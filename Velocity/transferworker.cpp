@@ -1,0 +1,283 @@
+#include "transferworker.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+
+#include <algorithm>
+#include <exception>
+#include <utility>
+
+namespace
+{
+QString normalizedRelative(QString path)
+{
+    path = QDir::fromNativeSeparators(path);
+    while (path.startsWith('/'))
+        path.remove(0, 1);
+    return path;
+}
+}
+
+TransferWorker::TransferWorker(VelocityTransferDirection direction, FatxDrive *drive,
+        QString localRoot, QString fatxRoot, QList<VelocityTransferItem> items) :
+    direction(direction), drive(drive), localRoot(std::move(localRoot)),
+    fatxRoot(std::move(fatxRoot)), items(std::move(items))
+{
+    for (const VelocityTransferItem &item : this->items)
+    {
+        if (!item.directory)
+        {
+            totalBytes += item.size;
+            totalFiles++;
+        }
+    }
+}
+
+void TransferWorker::requestPause(bool value)
+{
+    QMutexLocker locker(&stateMutex);
+    paused = value;
+    if (!paused)
+        pauseCondition.wakeAll();
+}
+
+void TransferWorker::requestCancel()
+{
+    QMutexLocker locker(&stateMutex);
+    cancelRequested = true;
+    paused = false;
+    pauseCondition.wakeAll();
+    overwriteCondition.wakeAll();
+}
+
+void TransferWorker::resolveOverwrite(VelocityOverwriteDecision decision)
+{
+    QMutexLocker locker(&stateMutex);
+    overwriteDecision = decision;
+    overwritePending = false;
+    overwriteCondition.wakeAll();
+}
+
+void TransferWorker::run()
+{
+    timer.start();
+    emitProgress();
+
+    try
+    {
+        for (const VelocityTransferItem &item : items)
+        {
+            waitWhilePaused();
+            if (cancellationRequested())
+                break;
+
+            emit currentItemChanged(item.relativePath);
+            currentFileSize = item.directory ? 0 : item.size;
+            emit currentFileProgressChanged(0, currentFileSize);
+
+            const bool copied = direction == VelocityTransferDirection::LocalToFatx ?
+                    copyLocalItemToFatx(item) : copyFatxItemToLocal(item);
+
+            if (!item.directory)
+            {
+                if (copied)
+                    completedBytes += item.size;
+                completedFiles++;
+                emit currentFileProgressChanged(item.size, item.size);
+            }
+            emitProgress();
+        }
+
+        emit finished(cancellationRequested(), QString());
+    }
+    catch (const std::string &error)
+    {
+        emit finished(cancellationRequested(), QString::fromStdString(error));
+    }
+    catch (const std::exception &error)
+    {
+        emit finished(cancellationRequested(), QString::fromLocal8Bit(error.what()));
+    }
+}
+
+void TransferWorker::backendProgress(void *context, DWORD current, DWORD total)
+{
+    static_cast<TransferWorker*>(context)->onBackendProgress(current, total);
+}
+
+void TransferWorker::onBackendProgress(DWORD current, DWORD total)
+{
+    waitWhilePaused();
+
+    quint64 currentBytes = 0;
+    if (total != 0)
+        currentBytes = static_cast<quint64>((static_cast<long double>(currentFileSize) * current) / total);
+    emit currentFileProgressChanged(currentBytes, currentFileSize);
+    emitProgress(currentBytes);
+}
+
+void TransferWorker::waitWhilePaused()
+{
+    QMutexLocker locker(&stateMutex);
+    while (paused && !cancelRequested)
+        pauseCondition.wait(&stateMutex);
+}
+
+bool TransferWorker::cancellationRequested()
+{
+    QMutexLocker locker(&stateMutex);
+    return cancelRequested;
+}
+
+VelocityOverwriteDecision TransferWorker::askOverwrite(const QString &source,
+        const QString &destination, bool directory)
+{
+    {
+        QMutexLocker locker(&stateMutex);
+        if (overwritePolicy == OverwritePolicy::ReplaceAll)
+            return VelocityOverwriteDecision::Replace;
+        if (overwritePolicy == OverwritePolicy::SkipAll)
+            return VelocityOverwriteDecision::Skip;
+
+        overwritePending = true;
+    }
+
+    emit overwriteRequested(source, destination, directory);
+
+    QMutexLocker locker(&stateMutex);
+    while (overwritePending && !cancelRequested)
+        overwriteCondition.wait(&stateMutex);
+
+    if (cancelRequested)
+        return VelocityOverwriteDecision::Cancel;
+
+    if (overwriteDecision == VelocityOverwriteDecision::ReplaceAll)
+    {
+        overwritePolicy = OverwritePolicy::ReplaceAll;
+        return VelocityOverwriteDecision::Replace;
+    }
+    if (overwriteDecision == VelocityOverwriteDecision::SkipAll)
+    {
+        overwritePolicy = OverwritePolicy::SkipAll;
+        return VelocityOverwriteDecision::Skip;
+    }
+    return overwriteDecision;
+}
+
+bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
+{
+    const QString relative = normalizedRelative(item.relativePath);
+    if (relative.isEmpty())
+        return true;
+
+    if (item.directory)
+    {
+        FatxFileEntry *directory = drive->CreatePath(fatxDestinationPath(relative).toStdString());
+        if (!directory || !(directory->fileAttributes & FatxDirectory))
+            throw std::string("Transfer: Could not create FATX directory: ") + relative.toStdString();
+        return true;
+    }
+
+    const QFileInfo source(item.localPath);
+    if (!source.exists() || !source.isFile())
+        throw std::string("Transfer: Local source file no longer exists: ") + item.localPath.toStdString();
+    if (item.size >= 0x100000000ULL)
+        throw std::string("Transfer: FATX files must be smaller than 4 GiB: ") + item.localPath.toStdString();
+    if (!FatxDrive::ValidFileName(source.fileName().toStdString()))
+        throw std::string("Transfer: FATX-invalid filename: ") + source.fileName().toStdString();
+
+    const int slash = relative.lastIndexOf('/');
+    const QString parentRelative = slash < 0 ? QString() : relative.left(slash);
+    const QString parentPath = parentRelative.isEmpty() ? fatxRoot : fatxDestinationPath(parentRelative);
+    FatxFileEntry *destinationParent = drive->GetFileEntry(parentPath.toStdString());
+    if (!destinationParent)
+        destinationParent = drive->CreatePath(parentPath.toStdString());
+    if (!destinationParent)
+        throw std::string("Transfer: Could not create FATX destination path: ") + parentPath.toStdString();
+
+    FatxFileEntry *existing = drive->GetFileEntry(
+            (parentPath + "\\" + source.fileName()).toStdString());
+    if (existing)
+    {
+        if (existing->fileAttributes & FatxDirectory)
+            throw std::string("Transfer: A directory already uses the destination filename: ") +
+                    source.fileName().toStdString();
+
+        const VelocityOverwriteDecision decision = askOverwrite(item.localPath,
+                parentPath + "\\" + source.fileName(), false);
+        if (decision == VelocityOverwriteDecision::Cancel)
+        {
+            requestCancel();
+            return false;
+        }
+        if (decision == VelocityOverwriteDecision::Skip)
+            return false;
+
+        FatxIO destination = drive->GetFatxIO(existing);
+        destination.ReplaceFile(item.localPath.toStdString(), backendProgress, this);
+    }
+    else
+    {
+        drive->InjectFile(destinationParent, source.fileName().toStdString(),
+                item.localPath.toStdString(), backendProgress, this);
+    }
+    return true;
+}
+
+bool TransferWorker::copyFatxItemToLocal(const VelocityTransferItem &item)
+{
+    const QString relative = normalizedRelative(item.relativePath);
+    const QString destination = QDir(localRoot).filePath(relative);
+
+    if (item.directory)
+    {
+        if (!QDir().mkpath(destination))
+            throw std::string("Transfer: Could not create local directory: ") + destination.toStdString();
+        return true;
+    }
+
+    if (!item.fatxEntry)
+        throw std::string("Transfer: FATX source entry is missing.");
+
+    QDir().mkpath(QFileInfo(destination).absolutePath());
+    if (QFileInfo::exists(destination))
+    {
+        const VelocityOverwriteDecision decision = askOverwrite(
+                QString::fromStdString(item.fatxEntry->path + item.fatxEntry->name), destination, false);
+        if (decision == VelocityOverwriteDecision::Cancel)
+        {
+            requestCancel();
+            return false;
+        }
+        if (decision == VelocityOverwriteDecision::Skip)
+            return false;
+        if (!QFile::remove(destination))
+            throw std::string("Transfer: Could not replace local file: ") + destination.toStdString();
+    }
+
+    FatxIO source = drive->GetFatxIO(item.fatxEntry);
+    source.SaveFile(destination.toStdString(), backendProgress, this);
+    return true;
+}
+
+QString TransferWorker::fatxDestinationPath(const QString &relativePath) const
+{
+    QString path = normalizedRelative(relativePath);
+    path.replace('/', '\\');
+    if (path.isEmpty())
+        return fatxRoot;
+    return fatxRoot.endsWith('\\') ? fatxRoot + path : fatxRoot + "\\" + path;
+}
+
+void TransferWorker::emitProgress(quint64 currentFileBytes)
+{
+    const quint64 bytesDone = std::min(totalBytes, completedBytes + currentFileBytes);
+    const qint64 elapsedMs = std::max<qint64>(1, timer.elapsed());
+    const double speed = static_cast<double>(bytesDone) * 1000.0 / elapsedMs;
+    qint64 eta = -1;
+    if (speed > 1.0 && bytesDone < totalBytes)
+        eta = static_cast<qint64>((totalBytes - bytesDone) / speed);
+
+    emit progressChanged(completedFiles, totalFiles, bytesDone, totalBytes, speed, eta);
+}

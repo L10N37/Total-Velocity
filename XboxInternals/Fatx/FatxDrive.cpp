@@ -132,6 +132,9 @@ void FatxDrive::processBootSector(Partition *part)
     part->clusterStartingAddress = part->address + (INT64)partitionSize + 0x1000;
     part->lastFreeClusterFound = 1;
     part->freeMemory = 0;
+    part->freeClusterCount = 0;
+    part->freeSpaceScanned = false;
+    part->freeClusterRanges.clear();
 
     // setup the root
     part->root.startingCluster = part->rootDirectoryCluster;
@@ -201,6 +204,7 @@ void FatxDrive::CreateFileX(FatxFileEntry *parent, std::string name)
     FatxFileEntry newEntry;
     newEntry.name = name;
     newEntry.fileSize = 0;
+    newEntry.fileAttributes = 0;
 
     createFileEntry(parent, &newEntry);
 }
@@ -222,6 +226,10 @@ FatxFileEntry* FatxDrive::createFileEntry(FatxFileEntry *parent, FatxFileEntry *
     // set the address to null
     newEntry->address = 0;
     newEntry->startingCluster = 0;
+    newEntry->readDirectories = false;
+    newEntry->magic = 0;
+    newEntry->cachedFiles.clear();
+    newEntry->clusterChain.clear();
 
     // get the child entries
     GetChildFileEntries(parent);
@@ -267,7 +275,8 @@ FatxFileEntry* FatxDrive::createFileEntry(FatxFileEntry *parent, FatxFileEntry *
     newEntry->fileSize = 0;
 
     FatxIO childIO(static_cast<DeviceIO*>(io), newEntry);
-    childIO.AllocateMemory(fileSize);
+    if (fileSize > 0 || (newEntry->fileAttributes & FatxDirectory))
+        childIO.AllocateMemory(fileSize);
     childIO.WriteEntryToDisk();
 
     parent->cachedFiles.push_back(*newEntry);
@@ -327,21 +336,8 @@ void FatxDrive::RemoveFile(FatxFileEntry *entry, void(*progress)(void*), void *a
     for (size_t i = 0; i < entry->cachedFiles.size(); i++)
         RemoveFile(&entry->cachedFiles.at(i), progress, arg);
 
-    // set all the clusters to available
-    entry->clusterChain.push_back(entry->startingCluster);
-    FatxIO::SetAllClusters(static_cast<DeviceIO*>(io), entry->partition, entry->clusterChain,
-            FAT_CLUSTER_AVAILABLE);
-
-    // generate cluster ranges for fast insertion into the cluster chain
-    std::vector<Range> clusterRanges;
-    FatxIO::GetConsecutive(entry->clusterChain, clusterRanges, true);
-
-    // inject all of the ranges back into the cluster chain
-    for (DWORD i = 1; i < clusterRanges.size(); i++)
-    {
-        clusterRanges.at(i).start = entry->clusterChain.at(clusterRanges.at(i).start);
-        injectRange(entry->partition->freeClusters, clusterRanges.at(i));
-    }
+    // set all allocated clusters to available and merge them into the compact free-space map
+    FatxIO::ReleaseClusters(static_cast<DeviceIO*>(io), entry->partition, entry->clusterChain);
 
     // update the entry
     entry->clusterChain.clear();
@@ -358,19 +354,11 @@ void FatxDrive::RemoveFile(FatxFileEntry *entry, void(*progress)(void*), void *a
 void FatxDrive::InjectFile(FatxFileEntry *parent, std::string name, std::string filePath,
         void (*progress)(void *, DWORD, DWORD), void *arg)
 {
-    UINT64 fileLength = 0;
-
-#if _WIN32
-    // TODO: put windows file length code here
-#else
+#if !defined(_WIN32)
     struct stat fileInfo;
     if (stat(filePath.c_str(), &fileInfo) != 0)
         throw std::string("FATX: Error opening the file.\n");
-    fileLength = fileInfo.st_size;
 #endif
-
-    if (fileLength >= 4294967296)
-        throw std::string("FATX: File too large. All files in this file system must be less than 4GB.\n");
 
     FatxFileEntry entry;
     entry.name = name;
@@ -381,12 +369,14 @@ void FatxDrive::InjectFile(FatxFileEntry *parent, std::string name, std::string 
 
     // get the file size
     UINT64 fileSize = inFile.GetPosition();
+    if (fileSize >= 4294967296ULL)
+        throw std::string("FATX: File too large. All files in this file system must be less than 4GB.\n");
     entry.fileSize = fileSize;
 
     // set other stuff
     entry.fileAttributes = 0;
     inFile.SetPosition(0);
-    entry.magic = inFile.ReadDword();
+    entry.magic = (fileSize >= 4) ? inFile.ReadDword() : 0;
     inFile.Close();
 
     // create the entry
@@ -959,8 +949,11 @@ void FatxDrive::loadFatxDrive()
 
 UINT64 FatxDrive::GetFreeMemory(Partition *part, void(*progress)(void*, bool), void *arg)
 {
-    if (part->freeMemory != 0)
-        return (UINT64)part->freeClusters.size() * (UINT64)part->clusterSize;
+    if (part->freeSpaceScanned)
+        return part->freeMemory;
+
+    part->freeClusterRanges.clear();
+    part->freeClusterCount = 0;
 
     // allocate memory for a buffer to minimize the amount of reads
     BYTE *buffer = new BYTE[0x50000];
@@ -974,6 +967,9 @@ UINT64 FatxDrive::GetFreeMemory(Partition *part, void(*progress)(void*, bool), v
     UINT64 bytesLeft = (UINT64)part->clusterCount * (UINT64)part->clusterEntrySize;
     DWORD readSize;
     DWORD x = 0;
+    bool inFreeRange = false;
+    DWORD freeRangeStart = 0;
+    DWORD freeRangeLength = 0;
     while (bytesLeft > 0)
     {
         // calculate the read size
@@ -995,9 +991,23 @@ UINT64 FatxDrive::GetFreeMemory(Partition *part, void(*progress)(void*, bool), v
             for (DWORD i = 0; i < (readSize / 2); i++)
             {
                 if (memory.ReadWord() == FAT_CLUSTER16_AVAILABLE)
-                    part->freeClusters.push_back(x + i);
+                {
+                    if (!inFreeRange)
+                    {
+                        inFreeRange = true;
+                        freeRangeStart = x + i;
+                        freeRangeLength = 0;
+                    }
+                    freeRangeLength++;
+                    part->freeClusterCount++;
+                }
+                else if (inFreeRange)
+                {
+                    part->freeClusterRanges.push_back({ freeRangeStart, freeRangeLength });
+                    inFreeRange = false;
+                }
             }
-            x += 0x28000;
+            x += readSize / 2;
         }
         else
         {
@@ -1005,14 +1015,32 @@ UINT64 FatxDrive::GetFreeMemory(Partition *part, void(*progress)(void*, bool), v
             {
                 DWORD test = memory.ReadDword();
                 if (test == FAT_CLUSTER_AVAILABLE)
-                    part->freeClusters.push_back(x + i);
+                {
+                    if (!inFreeRange)
+                    {
+                        inFreeRange = true;
+                        freeRangeStart = x + i;
+                        freeRangeLength = 0;
+                    }
+                    freeRangeLength++;
+                    part->freeClusterCount++;
+                }
+                else if (inFreeRange)
+                {
+                    part->freeClusterRanges.push_back({ freeRangeStart, freeRangeLength });
+                    inFreeRange = false;
+                }
             }
-            x += 0x14000;
+            x += readSize / 4;
         }
     }
 
+    if (inFreeRange)
+        part->freeClusterRanges.push_back({ freeRangeStart, freeRangeLength });
+
     // calculate the amount of free memory
-    part->freeMemory = (UINT64)part->freeClusters.size() * (UINT64)part->clusterSize;
+    part->freeMemory = part->freeClusterCount * (UINT64)part->clusterSize;
+    part->freeSpaceScanned = true;
 
     // cleanup
     delete[] buffer;
@@ -1147,6 +1175,8 @@ void FatxDrive::SetDriveName(std::wstring name)
     if (count > 0x36)
         throw std::string("FATX: Drive name cannot be larger than 26 characters.\n");
 
+    if (count > static_cast<int>(nameIO.entry->fileSize))
+        nameIO.AllocateMemory(count - nameIO.entry->fileSize);
     nameIO.entry->fileSize = count;
     nameIO.WriteEntryToDisk();
 

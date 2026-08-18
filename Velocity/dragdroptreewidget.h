@@ -4,13 +4,16 @@
 #include <QTreeWidget>
 #include <QDragEnterEvent>
 
+class QMimeData;
+
 class DragDropTreeWidget : public QTreeWidget
 {
     Q_OBJECT
 public:
-    explicit DragDropTreeWidget(QObject *parent = 0);
+    explicit DragDropTreeWidget(QWidget *parent = nullptr);
 
 protected:
+    QMimeData *mimeData(const QList<QTreeWidgetItem*> &items) const override;
     void dragEnterEvent(QDragEnterEvent *event);
     void dropEvent(QDropEvent *event);
     void dragMoveEvent(QDragMoveEvent *event);

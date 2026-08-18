@@ -72,6 +72,9 @@ public:
     static void SetAllClusters(DeviceIO *device, Partition *part, std::vector<DWORD> &clusters,
             DWORD value);
 
+    // marks allocated clusters free and merges them back into the partition's compact free ranges
+    static void ReleaseClusters(DeviceIO *device, Partition *part, std::vector<DWORD> clusters);
+
     // get the ranges of consecutive numbers in list where it's sorted
     static void GetConsecutive(std::vector<DWORD> &list, std::vector<Range> &outRanges,
             bool includeNonConsec = false);

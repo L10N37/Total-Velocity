@@ -39,7 +39,7 @@ GitHubCommitsDialog::GitHubCommitsDialog(QWidget *parent) :
     connect(commitsManager, SIGNAL(finished(QNetworkReply*)), this,
             SLOT(onCommitsReply(QNetworkReply*)));
     branchesManager->get(QNetworkRequest(
-                QUrl("https://api.github.com/repos/hetelek/velocity/branches")));
+                QUrl("https://api.github.com/repos/L10N37/Total-Velocity/branches")));
 }
 
 GitHubCommitsDialog::~GitHubCommitsDialog()

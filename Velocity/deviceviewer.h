@@ -1,108 +1,142 @@
 #ifndef DEVICEVIEWER_H
 #define DEVICEVIEWER_H
 
-// qt
 #include <QDialog>
-#include <QTreeWidget>
-#include <QFileDialog>
-#include <QDesktopServices>
-#include <QMenu>
-#include <QMessageBox>
-#include <QDateTime>
-#include <QUrl>
-#include <QStatusBar>
-#include <QInputDialog>
-#include <QProgressBar>
-#include <QPixmap>
-#include <QAction>
-#include "qthelpers.h"
+#include <QList>
+#include <QStringList>
 
-// forms
-#include "multiprogressdialog.h"
-#include "clustertooldialog.h"
-#include "securitysectordialog.h"
-#include "fatxfiledialog.h"
-#include "partitiondialog.h"
-#include "singleprogressdialog.h"
-#include "packageviewer.h"
-#include "flashdriveconfigdatadialog.h"
-
-// xbox
-#include "Fatx/FatxDriveDetection.h"
 #include "Fatx/FatxDrive.h"
-#include "Stfs/StfsDefinitions.h"
-
-// widgets
-#include "nightcharts.h"
+#include "Fatx/FatxDriveDetection.h"
 #include "dragdroptreewidget.h"
+#include "transfertypes.h"
 
-Q_DECLARE_METATYPE( FatxFileEntry* )
-Q_DECLARE_METATYPE( FatxDrive* )
-Q_DECLARE_METATYPE( Partition* )
+class QAction;
+class QComboBox;
+class QEvent;
+class QFileSystemModel;
+class QLineEdit;
+class QLabel;
+class QModelIndex;
+class QPushButton;
+class QPoint;
+class QStatusBar;
+class QTreeView;
 
-namespace Ui
-{
-class DeviceViewer;
-}
-
-void updateUI(void *arg, bool finished);
-void updateUIDelete(void *arg);
+Q_DECLARE_METATYPE(FatxFileEntry*)
+Q_DECLARE_METATYPE(FatxDrive*)
+Q_DECLARE_METATYPE(Partition*)
 
 class DeviceViewer : public QDialog
 {
     Q_OBJECT
 
 public:
-    explicit DeviceViewer(QStatusBar *statusBar, QList<QAction *> gpdActions,
-            QList<QAction *> gameActions, QWidget *parent = 0);
+    explicit DeviceViewer(QStatusBar *statusBar, QList<QAction*> gpdActions,
+            QList<QAction*> gameActions, QWidget *parent = nullptr);
+    ~DeviceViewer() override;
 
     void LoadDrives();
-    ~DeviceViewer();
 
-private slots:
-    void showContextMenu(QPoint point);
-    void on_treeWidget_doubleClicked(const QModelIndex &index);
-    void on_btnBack_clicked();
-    void on_treeWidget_2_itemExpanded(QTreeWidgetItem *item);
-    void on_treeWidget_2_itemClicked(QTreeWidgetItem *item, int column);
-    void on_btnSecurityBlob_clicked();
-    void on_btnPartitions_clicked();
-    void onDragDropped(QDropEvent *event);
-    void onDragEntered(QDragEnterEvent *event);
-    void onDragLeft(QDragLeaveEvent *event);
-    void on_btnBackup_clicked();
-    void on_btnRestore_clicked();
-    void on_txtSearch_textChanged(const QString &arg1);
-    void on_btnShowAll_clicked();
-    void on_txtPath_returnPressed();
-    void on_txtDriveName_editingFinished();
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    Ui::DeviceViewer *ui;
+    enum class ActivePane
+    {
+        Local,
+        Fatx
+    };
+
+    enum ItemRole
+    {
+        EntryRole = Qt::UserRole,
+        DirectoryRole = Qt::UserRole + 1
+    };
+
+    void buildUi();
+    QWidget *buildLocalPane();
+    QWidget *buildFatxPane();
+    void wireUi();
+
+    void populateLocalDrives();
+    void navigateLocal(const QString &path, bool addHistory = true);
+    void navigateFatx(const QString &path, bool addHistory = true);
+    void loadFatxDirectory(FatxFileEntry *directory);
+    void loadFatxRoot();
+    void refreshFatx(bool rereadDisk = false);
+    void refreshLocal();
+    void selectDrive(int index);
+    QString driveDisplayName(FatxDrive *drive) const;
+    QString entryPath(const FatxFileEntry *entry) const;
+    FatxFileEntry *selectedFatxEntry() const;
+    QList<FatxFileEntry*> selectedFatxEntries() const;
+    QStringList selectedLocalPaths() const;
+    void updateNavigationButtons();
+    void updateSpaceLabel(Partition *partition);
+
+    void collectLocalPath(const QString &path, const QString &relativePath,
+            QList<VelocityTransferItem> &items) const;
+    void collectFatxEntry(FatxFileEntry *entry, const QString &relativePath,
+            QList<VelocityTransferItem> &items);
+    void startLocalToFatx(const QStringList &paths);
+    void startFatxToLocal(const QList<FatxFileEntry*> &entries);
+    void startTransfer(VelocityTransferDirection direction,
+            const QList<VelocityTransferItem> &items);
+
+    void showLocalContextMenu(const QPoint &point);
+    void showFatxContextMenu(const QPoint &point);
+    void createLocalFolder();
+    void createFatxFolder();
+    void renameLocalSelection();
+    void renameFatxSelection();
+    void deleteLocalSelection();
+    void deleteFatxSelection();
+    void copyActivePane();
+    void deleteActivePaneSelection();
+
+    void showSecurityTool();
+    void showPartitionTool();
+    void backupDevice();
+    void restoreDevice();
+    void updateDriveName();
+
+    QFileSystemModel *localModel = nullptr;
+    QTreeView *localView = nullptr;
+    DragDropTreeWidget *fatxView = nullptr;
+    QComboBox *localDriveCombo = nullptr;
+    QComboBox *deviceCombo = nullptr;
+    QLineEdit *localPathEdit = nullptr;
+    QLineEdit *fatxPathEdit = nullptr;
+    QLineEdit *driveNameEdit = nullptr;
+    QPushButton *localBackButton = nullptr;
+    QPushButton *localForwardButton = nullptr;
+    QPushButton *localUpButton = nullptr;
+    QPushButton *fatxBackButton = nullptr;
+    QPushButton *fatxForwardButton = nullptr;
+    QPushButton *fatxUpButton = nullptr;
+    QPushButton *copyToFatxButton = nullptr;
+    QPushButton *copyToLocalButton = nullptr;
+    QPushButton *securityButton = nullptr;
+    QPushButton *partitionsButton = nullptr;
+    QPushButton *backupButton = nullptr;
+    QPushButton *restoreButton = nullptr;
+    QLabel *spaceLabel = nullptr;
+
     std::vector<FatxDrive*> loadedDrives;
-    FatxDrive *currentDrive;
-    FatxFileEntry *parentEntry;
-    QList<FatxFileEntry*> directoryChain;
-    QList<QAction *> gpdActions, gameActions;
-    QStatusBar *statusBar;
-    QProgressBar *progressBar;
-    QTreeWidgetItem *currentDriveItem;
-    QString previousName;
-    bool drivesLoaded;
+    FatxDrive *currentDrive = nullptr;
+    FatxFileEntry *currentFatxDirectory = nullptr;
+    QString currentFatxPath = "Drive:\\";
+    QStringList localHistory;
+    int localHistoryIndex = -1;
+    QStringList fatxHistory;
+    int fatxHistoryIndex = -1;
+    ActivePane activePane = ActivePane::Local;
+    bool changingDevice = false;
+    bool elevationAttempted = false;
 
-    void LoadFolderAll(FatxFileEntry *folder);
-    void LoadFolderTree(QTreeWidgetItem *item);
-    void LoadPartitions();
-    void GetSubFilesFATX(FatxFileEntry *parent, QList<void*> &entries);
-    void GetSubFilesLocal(QString parent, QList<void *> &files);
-    FatxFileEntry* GetFatxFileEntry(QTreeWidgetItem *item);
-    void DrawMemoryGraph();
-    void InjectFiles(QList<void *> files, QString rootPath);
-    void DrawHeader(QString driveName);
-    void SetWidgetsEnabled(bool enabled);
-
-    friend void updateUI(void *arg, bool finished);
-    friend void updateUIDelete(void *arg);
+    QList<QAction*> gpdActions;
+    QList<QAction*> gameActions;
+    QStatusBar *statusBar = nullptr;
 };
 
 #endif // DEVICEVIEWER_H

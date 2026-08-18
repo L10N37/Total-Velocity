@@ -198,3 +198,8 @@ $RECYCLE.BIN/
 fixqt4headers
 
 botan
+/vel_build/
+/Velocity/build/
+/XboxInternals/build/
+/Total-Velocity-*.zip
+/build.ps1

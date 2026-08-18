@@ -1,10 +1,17 @@
 #include "dragdroptreewidget.h"
-#include <QDebug>
+#include <QMimeData>
 
-DragDropTreeWidget::DragDropTreeWidget(QObject *parent) :
-    QTreeWidget((QTreeWidget*)parent)
+DragDropTreeWidget::DragDropTreeWidget(QWidget *parent) :
+    QTreeWidget(parent)
 {
     setAcceptDrops(true);
+}
+
+QMimeData *DragDropTreeWidget::mimeData(const QList<QTreeWidgetItem*> &items) const
+{
+    QMimeData *data = QTreeWidget::mimeData(items);
+    data->setData("application/x-velocity-fatx", QByteArray("selected-fatx-entries"));
+    return data;
 }
 
 void DragDropTreeWidget::dragEnterEvent(QDragEnterEvent *event)
@@ -14,12 +21,16 @@ void DragDropTreeWidget::dragEnterEvent(QDragEnterEvent *event)
 
 void DragDropTreeWidget::dragMoveEvent(QDragMoveEvent *event)
 {
-    event->accept();
+    if (event->mimeData()->hasUrls())
+        event->acceptProposedAction();
 }
 
 void DragDropTreeWidget::dropEvent(QDropEvent *event)
 {
-    emit dragDropped(event);
+    if (event->mimeData()->hasUrls())
+        emit dragDropped(event);
+    else
+        event->ignore();
 }
 
 void DragDropTreeWidget::dragLeaveEvent(QDragLeaveEvent *event)
