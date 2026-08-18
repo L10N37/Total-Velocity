@@ -36,6 +36,9 @@ $QMake = Resolve-QtTool $QtBinPath @("qmake.exe", "qmake6.exe")
 $DeployQt = Resolve-QtTool $QtBinPath @("windeployqt.exe", "windeployqt6.exe")
 $Make = Join-Path $MinGwBinPath "mingw32-make.exe"
 $ObjDump = Join-Path $MinGwBinPath "objdump.exe"
+$MsysRoot = Split-Path -Parent (Split-Path -Parent $MinGwBinPath)
+$MsysShell = Join-Path $MsysRoot "usr\bin\sh.exe"
+$MsysShellDirectory = Split-Path -Parent $MsysShell
 $BotanLibrary = Join-Path $BotanRoot "lib\libbotan-3.a"
 $BotanHeaders = Join-Path $BotanRoot "include\botan-3"
 
@@ -44,6 +47,7 @@ foreach ($RequiredPath in @(
     $DeployQt,
     $Make,
     $ObjDump,
+    $MsysShell,
     $BotanLibrary,
     $BotanHeaders
 )) {
@@ -52,7 +56,9 @@ foreach ($RequiredPath in @(
     }
 }
 
-$env:Path = "$QtBinPath;$MinGwBinPath;$env:Path"
+$env:Path = "$QtBinPath;$MinGwBinPath;$MsysShellDirectory;$env:Path"
+$env:SHELL = $MsysShell.Replace("\", "/")
+$env:MAKESHELL = $env:SHELL
 Set-Location $ScriptRoot
 
 if (-not $KeepBuild) {

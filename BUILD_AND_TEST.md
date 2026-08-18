@@ -1,4 +1,4 @@
-# Total Velocity 0.1.0 Alpha — build and hardware test
+# Total Velocity — build and hardware test
 
 Build from a clean checkout. Do not overlay old build or release directories onto the repository, because stale Qt or MinGW DLLs can hide deployment problems.
 
@@ -48,9 +48,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1 `
   -KeepBuild -Jobs 6
 ```
 
+## Package a release build
+
+After the release build launches successfully from its output directory:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\package-release.ps1
+```
+
+This creates `Total-Velocity-v0.2.0-alpha-windows-x64.zip` at the repository root. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
+
 ## Hardware test order
 
-Total Velocity does not contain a FATX formatter. Continue using FATXplorer to prepare Xbox 360 drives.
+Total Velocity 0.2.0 Alpha includes an erase-and-format workflow for eligible disposable Xbox 360 RGH/JTAG disks. Follow [FORMATTER.md](FORMATTER.md) before using it. Continue using FATXplorer for valuable drives, Original Xbox disks, XL layouts larger than 2 TB, signed retail-drive work, and recovery.
 
 1. Connect a backed-up or disposable FATXplorer-formatted Xbox 360 drive.
 2. Open **Device Viewer**. The app requests UAC elevation when no FATX device is accessible to the non-elevated process.
@@ -95,10 +105,10 @@ Total Velocity does not contain a FATX formatter. Continue using FATXplorer to p
 
 ## Important current boundaries
 
-- Total Velocity 0.1.0 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
+- Total Velocity 0.2.0 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
 - FATX files must be smaller than 4 GiB; transfer preflight rejects larger files before copying begins.
 - FATX filename rules and the 42-character component limit are checked before PC → FATX transfer.
 - Copy transfers are threaded. Device backup/restore and large recursive deletion still use legacy synchronous backend paths.
 - Cancel is file-boundary-safe, not an unsafe mid-sector abort.
 - A permanent normal-user GUI plus privileged raw-disk helper is a later security milestone. This build uses automatic UAC relaunch.
-- No formatting code is included.
+- The formatter is Windows-only and limited to eligible Xbox 360 RGH/JTAG disks with 512-byte logical sectors up to 2 TB. It can erase RAW, disposable MBR/GPT and existing XTAF layouts, blocks detected boot/system disks, and does not produce a signed retail security sector.

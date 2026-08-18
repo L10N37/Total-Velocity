@@ -291,11 +291,25 @@ UINT64 DeviceIO::Length()
 {
     UINT64 length;
 #ifdef _WIN32
-    DISK_GEOMETRY geometry;
     DWORD bytesReturned;
 
+    GET_LENGTH_INFORMATION lengthInformation;
+    memset(&lengthInformation, 0, sizeof(lengthInformation));
+    if (DeviceIoControl(
+            impl->deviceHandle,
+            IOCTL_DISK_GET_LENGTH_INFO,
+            NULL,
+            0,
+            &lengthInformation,
+            sizeof(lengthInformation),
+            &bytesReturned,
+            NULL))
+        return static_cast<UINT64>(lengthInformation.Length.QuadPart);
+
+    DISK_GEOMETRY geometry;
+
     memset(&geometry, 0, sizeof(DISK_GEOMETRY));
-    DeviceIoControl(
+    if (!DeviceIoControl(
         impl->deviceHandle,			// Device to get the geometry from
         IOCTL_DISK_GET_DRIVE_GEOMETRY,	// Action we're taking (getting the geometry)
         NULL,							// Not used since this requires no input data
@@ -303,7 +317,8 @@ UINT64 DeviceIO::Length()
         &geometry,						// Output struct
         sizeof(DISK_GEOMETRY),			// Output buffer size
         &bytesReturned,					// Number of bytes returned
-        NULL);							// Not used
+        NULL))							// Not used
+        throw std::string("DeviceIO: Could not determine the device length.\n");
 
     UINT64 cylinders = (UINT64)((UINT64)geometry.Cylinders.HighPart << 32) |
             geometry.Cylinders.LowPart; // Convert the BIG_INTEGER to UINT64

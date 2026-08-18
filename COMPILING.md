@@ -1,39 +1,45 @@
-The Qt Creator IDE is used to build/debug Velocity. Velocity currently depends on Qt6 and Botan 3.4
+# Compiling Total Velocity
 
-==========
+The supported Windows release build uses MSYS2 UCRT64, Qt 6, MinGW, and Botan 3. It does not require a Qt account or Qt Creator.
 
-- WINDOWS
+For the complete installation command, build procedure, release output, DLL deployment, and hardware-test order, use [BUILD_AND_TEST.md](BUILD_AND_TEST.md).
 
-	Velocity/XboxInternals can be compiled with 'Qt 6.7 for Desktop - MingGW (11.2.0)' or higher (tested with QT 6.8.0 MingGW 13.1.0).
+## Windows quick build
 
-	Tool Chain: 'Mingw as a GCC for Windows targets'
+Install the required UCRT64 packages from an MSYS2 installation at `C:\msys64`:
 
-	WARNING: Botan must be found in C:/botan/[lib/include] directory for XboxInternals to successfully compile. To obtain the Botan libraries, you have 2 options:
+```powershell
+$msysBash = "C:\msys64\usr\bin\bash.exe"
+& $msysBash -lc "pacman -Syu --noconfirm"
+& $msysBash -lc "pacman -Syu --noconfirm"
+& $msysBash -lc "pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-libbotan"
+```
 
-	1. Download the Botan sources from http://botan.randombit.net/download.html.
-			$ python.exe .\configure.py --cc=gcc --os=mingw --build-tool=ninja  --without-documentation  --without-stack-protector
-			$ ninja
-			$ ninja check
-			$ ninja install
-	2. Download the Botan binary (.a) and headers from https://www.mediafire.com/file/i77h4kgrsj6vo9l/botan-3.5.0_win64.7z, if available.
+Build from the repository root:
 
-	* For WINDOWS platform, make sure you have X:\Qt\Tools\Ninja and X:\Qt\Tools\mingw1310_64\bin in your PATH
-	
-- MAC
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1
+```
 
-	Botan can be installed using Homebrew by typing `brew install botan` into your terminal.
+The script locates the MSYS2 toolchain, builds XboxInternals and Total Velocity, runs `windeployqt`, recursively resolves non-Windows DLL dependencies with `objdump`, and writes the deployable application to:
 
-- LINUX
+```text
+Velocity\build\Velocity-Win\release\Total-Velocity.exe
+```
 
-	The installation process differs depending on distribution. For example:
+To preserve the existing build directories and set the compiler job count:
 
-	Ubuntu: `apt-get install libbotan-3-0`
-	Arch Linux: `pacman -S botan`
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1 `
+  -KeepBuild -Jobs 6
+```
 
-==========
+## Qt Creator
 
-If you do not want to use Qt Creator IDE, you can use Makefile in the root directory of the project.
-The Makefile builds Velocity with debug configuration by default, but one can explicitly set desired configuration as the parameter like this:
-`make debug` or `make release`
+Qt Creator remains optional for interactive editing and debugging. Configure it to use the same MSYS2 UCRT64 Qt 6 and MinGW toolchain so its libraries and generated objects match the command-line release build. Botan headers and libraries must come from the same UCRT64 environment.
 
-* For WINDOWS platform, make sure you have X:\Qt\6.8.0\mingw_64\bin and X:\Qt\Tools\mingw1310_64\bin in your PATH
+Do not mix official Qt-online-installer binaries, MSYS2 Qt DLLs, another MinGW runtime, or old files copied from a previous release directory. A mixed runtime can compile successfully and then fail at launch with missing-DLL or entry-point errors.
+
+## macOS and Linux
+
+The original qmake/Makefile paths remain in the source tree, and XboxInternals retains non-Windows code paths. They are not release-validated for Total Velocity 0.2.0 Alpha. Physical-disk formatting is currently compiled as a Windows-only feature.

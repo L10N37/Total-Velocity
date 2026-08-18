@@ -4,11 +4,27 @@
 
 ![Total Velocity dual-pane storage manager](images/screenshot1.png)
 
-Current release: **0.1.0-alpha**
+Current release: **0.2.0-alpha**
 
 Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
 
-## What changed in 0.1.0-alpha
+## New in 0.2.0-alpha
+
+- Guarded Windows erase-and-format workflow for eligible Xbox 360 RGH/JTAG disks.
+- Accepts completely RAW disks, disposable MBR/GPT disks, and existing or partial XTAF layouts.
+- Re-checks physical-disk identity and safety state immediately before the first write.
+- Blocks the detected Windows system disk, active/EFI/platform-required boot layouts, read-only disks, virtual disks, Storage Spaces, native 4Kn media, disks below 8 GiB, and disks above the standard 2 TB limit.
+- Locks and dismounts mounted volumes before removing an eligible Windows partition layout.
+- Creates the FATXplorer-style two-volume layout: `Content` (Hdd1) and `System Partition` (HddX).
+- Leaves optional System Auxiliary and System Extended regions unformatted and clears stale XTAF headers from them.
+- Writes the complete FAT and root directory, flushes the physical disk, and reads critical metadata back for verification.
+- Dedicated formatter worker thread with stage and byte progress.
+- Exact disk identity display, multiple destructive warnings, and typed `ERASE PHYSICALDRIVE#` confirmation.
+- Account-free MSYS2 release build now produces `Total-Velocity.exe` and deploys its recursive runtime DLL dependencies.
+
+The formatter was hardware-tested on a completely RAW 1 TB WDC SATA SSD through a USB NGFF/SATA adapter. It completed successfully and Total Velocity detected only the expected `Content` and `System Partition` XTAF volumes afterward. See [FORMATTER.md](FORMATTER.md) before using it.
+
+## Storage manager foundation from 0.1.0-alpha
 
 - Dual-pane PC and Xbox 360 file manager inspired by Total Commander.
 - Ctrl/Shift multi-selection and Ctrl+A.
@@ -26,7 +42,6 @@ Total Velocity is a modernized fork of Velocity focused on managing physical Xbo
 - Compact FATX free-cluster tracking suitable for large drives.
 - Correct cluster release when files are deleted or truncated.
 - Account-free Windows builds using MSYS2 UCRT64, Qt 6, MinGW and Botan 3.
-- Automatic deployment of required Qt, MinGW and MSYS2 runtime DLLs.
 - Fixed the legacy `MultiFileIO`/`SvodMultiFileIO` include-guard collision exposed by modern compilers.
 
 ## Existing Velocity features retained
@@ -38,9 +53,11 @@ This release modernizes storage management without replacing the existing parser
 ## Important safety notes
 
 - `launch.ini` belongs at `Drive:\Content\` (Hdd1), not `System Partition` (HddX).
-- FATX formatting is not included; continue using FATXplorer.
-- Total Velocity 0.1.0 Alpha is intended for Xbox 360 storage only.
+- Formatting permanently erases the selected physical disk. Verify its model, serial, capacity and disk number before confirming.
+- The formatter is restricted to Xbox 360 RGH/JTAG use, 512-byte logical sectors and the standard layout up to 2 TB. It does not create a Microsoft-signed security sector and cannot turn an arbitrary disk into a retail-console drive.
+- Total Velocity 0.2.0 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
 - Successfully tested with a FATXplorer-formatted 2 TB internal SSD using a complete 43,615-file / approximately 135.9 GB transfer.
+- The new two-volume formatter was tested on a completely RAW 1 TB physical SSD.
 - Xbox 360 XL drives larger than 2 TB remain experimental and unverified.
 - FATX files must be smaller than 4 GiB.
 - FATX file and folder names are limited to 42 characters.
@@ -54,10 +71,10 @@ See [VELOCITY_STORAGE_MANAGER.md](VELOCITY_STORAGE_MANAGER.md) for implementatio
 
 - Application: **Total Velocity**
 - Repository: **Total-Velocity**
-- Version: **0.1.0-alpha**
-- Git tag: **v0.1.0-alpha**
-- Release title: **Total Velocity 0.1.0 Alpha**
-- Windows package: **Total-Velocity-v0.1.0-alpha-windows-x64.zip**
+- Version: **0.2.0-alpha**
+- Git tag: **v0.2.0-alpha**
+- Release title: **Total Velocity 0.2.0 Alpha**
+- Windows package: **Total-Velocity-v0.2.0-alpha-windows-x64.zip**
 
 ---
 

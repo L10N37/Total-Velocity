@@ -99,6 +99,7 @@ private:
     void backupDevice();
     void restoreDevice();
     void updateDriveName();
+    void showFormatTool();
 
     QFileSystemModel *localModel = nullptr;
     QTreeView *localView = nullptr;
@@ -120,6 +121,7 @@ private:
     QPushButton *partitionsButton = nullptr;
     QPushButton *backupButton = nullptr;
     QPushButton *restoreButton = nullptr;
+    QPushButton *formatDriveButton = nullptr;
     QLabel *spaceLabel = nullptr;
 
     std::vector<FatxDrive*> loadedDrives;

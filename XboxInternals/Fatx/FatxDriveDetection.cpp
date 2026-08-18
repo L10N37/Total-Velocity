@@ -110,7 +110,7 @@ std::vector<DeviceIO*> FatxDriveDetection::getPhysicalDisks()
     std::wstringstream ss;
 
 #ifdef _WIN32
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < 64; i++)
     {
         ss << L"\\\\.\\PHYSICALDRIVE" << i;
 

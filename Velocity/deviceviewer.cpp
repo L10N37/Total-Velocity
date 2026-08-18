@@ -1,6 +1,7 @@
 #include "deviceviewer.h"
 
 #include "fatxfiledialog.h"
+#include "fatxformatdialog.h"
 #include "flashdriveconfigdatadialog.h"
 #include "partitiondialog.h"
 #include "qthelpers.h"
@@ -101,6 +102,9 @@ void DeviceViewer::buildUi()
     auto *reloadDevices = new QPushButton("Reload Devices", this);
     reloadDevices->setObjectName("reloadDevicesButton");
     deviceBar->addWidget(reloadDevices);
+    formatDriveButton = new QPushButton("Erase / Format Drive", this);
+    formatDriveButton->setToolTip("Safely erase a selected non-system disk and create an RGH/JTAG Xbox 360 XTAF layout");
+    deviceBar->addWidget(formatDriveButton);
     deviceBar->addSpacing(18);
     deviceBar->addWidget(new QLabel("Name:", this));
     driveNameEdit = new QLineEdit(this);
@@ -161,6 +165,7 @@ void DeviceViewer::buildUi()
         activePane == ActivePane::Local ? refreshLocal() : refreshFatx(true);
     });
     connect(reloadDevices, &QPushButton::clicked, this, &DeviceViewer::LoadDrives);
+    connect(formatDriveButton, &QPushButton::clicked, this, &DeviceViewer::showFormatTool);
 }
 
 QWidget *DeviceViewer::buildLocalPane()
@@ -1095,4 +1100,28 @@ void DeviceViewer::updateDriveName()
     {
         QMessageBox::warning(this, "Drive name", QString::fromStdString(error));
     }
+}
+
+void DeviceViewer::showFormatTool()
+{
+#ifdef _WIN32
+    if (!WindowsElevation::isElevated())
+    {
+        if (QMessageBox::question(this, "Administrator access required",
+                "Formatting a physical disk requires Administrator access. Total Velocity will "
+                "restart elevated; reopen Device Viewer and click Erase / Format Drive.",
+                QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Ok)
+            return;
+        if (WindowsElevation::relaunchElevated(QCoreApplication::arguments().mid(1)))
+            QCoreApplication::quit();
+        else
+            QMessageBox::critical(this, "Elevation failed",
+                    "Windows did not start the elevated Total Velocity process.");
+        return;
+    }
+#endif
+
+    FatxFormatDialog dialog(this);
+    connect(&dialog, &FatxFormatDialog::driveFormatted, this, &DeviceViewer::LoadDrives);
+    dialog.exec();
 }

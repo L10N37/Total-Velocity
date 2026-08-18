@@ -66,6 +66,7 @@ SOURCES += \
     Cryptography/XeCrypt.cpp \
     AvatarAsset/Ytgr.cpp \
     Fatx/FatxDrive.cpp \
+    Fatx/FatxFormatter.cpp \
     IO/FileIO.cpp \
     IO/FatxIO.cpp \
     Fatx/FatxDriveDetection.cpp \
@@ -104,6 +105,7 @@ HEADERS +=\
     Fatx/FatxHelpers.h \
     Fatx/FatxDrive.h \
     Fatx/FatxConstants.h \
+    Fatx/FatxFormatter.h \
     IO/FileIO.h \
     IO/FatxIO.h \
     Fatx/FatxDriveDetection.h \
