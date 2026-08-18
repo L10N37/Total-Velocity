@@ -34,6 +34,8 @@ Total Velocity 0.1.0 Alpha successfully completed a full 43,615-file / approxima
 
 The 0.2.0 Alpha formatter successfully erased and formatted a completely RAW 1 TB WDC SATA SSD connected through a USB NGFF/SATA adapter. Total Velocity subsequently recognized only the expected `Content` and `System Partition` volumes.
 
+The follow-up content transfer also sustained its write rate when it reached directories containing large numbers of small files. With the former per-cluster allocation path, observed throughput in those sections had fallen by roughly half. This hardware result validates the compact free-range allocator under the workload it was designed to improve.
+
 The backend uses 64-bit raw-disk offsets and is expected to support FATXplorer-formatted Xbox 360 XL internal drives larger than 2 TB, up to the Xbox 360 XL limit of 16 TB. Drives larger than 2 TB have not been tested with Total Velocity and should therefore be considered experimental.
 
 Xbox 360 XL HDD patches and FATXplorer XL formatting are required. Never connect an XL-formatted drive to an unpatched console.

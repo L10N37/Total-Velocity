@@ -103,6 +103,8 @@ Total Velocity 0.2.0 Alpha includes an erase-and-format workflow for eligible di
 12. Only then test the intended full data set.
 13. After a large transfer, extract a representative sample back to PC and hash-compare it.
 
+The 0.2.0 Alpha hardware run sustained write throughput through dense small-file portions of the transfer. The former allocation path had reduced observed speed by roughly half in those sections. Future allocator changes should repeat this workload as a performance regression test as well as completing the integrity checks above.
+
 ## Important current boundaries
 
 - Total Velocity 0.2.0 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.

@@ -22,7 +22,7 @@ Total Velocity is a modernized fork of Velocity focused on managing physical Xbo
 - Exact disk identity display, multiple destructive warnings, and typed `ERASE PHYSICALDRIVE#` confirmation.
 - Account-free MSYS2 release build now produces `Total-Velocity.exe` and deploys its recursive runtime DLL dependencies.
 
-The formatter was hardware-tested on a completely RAW 1 TB WDC SATA SSD through a USB NGFF/SATA adapter. It completed successfully and Total Velocity detected only the expected `Content` and `System Partition` XTAF volumes afterward. See [FORMATTER.md](FORMATTER.md) before using it.
+The formatter was hardware-tested on a completely RAW 1 TB WDC SATA SSD through a USB NGFF/SATA adapter. It completed successfully and Total Velocity detected only the expected `Content` and `System Partition` XTAF volumes afterward. During the subsequent content transfer, throughput remained sustained through dense runs of small files; the former allocation path had reduced observed write speed by roughly half in those sections. See [FORMATTER.md](FORMATTER.md) before using it.
 
 ## Storage manager foundation from 0.1.0-alpha
 
@@ -41,6 +41,7 @@ The formatter was hardware-tested on a completely RAW 1 TB WDC SATA SSD through 
 - Protection against copying `launch.ini` to System Partition/HddX.
 - Compact FATX free-cluster tracking suitable for large drives.
 - Correct cluster release when files are deleted or truncated.
+- Sustained large-drive write throughput during high-count small-file workloads, avoiding the pronounced slowdown seen with the former free-cluster allocation path.
 - Account-free Windows builds using MSYS2 UCRT64, Qt 6, MinGW and Botan 3.
 - Fixed the legacy `MultiFileIO`/`SvodMultiFileIO` include-guard collision exposed by modern compilers.
 

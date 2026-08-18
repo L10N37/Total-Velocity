@@ -8,6 +8,8 @@ It does **not** create or clone a Microsoft-signed security sector. Formatting a
 
 The formatter has completed a physical-disk test on a completely RAW 1 TB WDC SATA SSD connected through a USB NGFF/SATA adapter. It wrote and verified the layout, then Total Velocity detected only the expected `Content` and `System Partition` XTAF volumes.
 
+During the subsequent content transfer, write throughput remained sustained when the workload reached large numbers of small files. The former free-cluster allocation path had reduced observed speed by roughly half in those sections.
+
 This remains alpha software. The tested result does not remove the need to verify each newly formatted disk in the intended console before trusting it with important data.
 
 ## Eligible disks
