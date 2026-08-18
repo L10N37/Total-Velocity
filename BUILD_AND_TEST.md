@@ -56,26 +56,27 @@ After the release build launches successfully from its output directory:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\package-release.ps1
 ```
 
-This creates `Total-Velocity-v0.2.0-alpha-windows-x64.zip` at the repository root. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
+This creates `Total-Velocity-v0.2.1-alpha-windows-x64.zip` at the repository root. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
 
 ## Hardware test order
 
-Total Velocity 0.2.0 Alpha includes an erase-and-format workflow for eligible disposable Xbox 360 RGH/JTAG disks. Follow [FORMATTER.md](FORMATTER.md) before using it. Continue using FATXplorer for valuable drives, Original Xbox disks, XL layouts larger than 2 TB, signed retail-drive work, and recovery.
+Total Velocity 0.2.1 Alpha includes an erase-and-format workflow for eligible disposable Xbox 360 RGH/JTAG disks. Follow [FORMATTER.md](FORMATTER.md) before using it. Continue using FATXplorer for valuable drives, Original Xbox disks, XL layouts larger than 2 TB, signed retail-drive work, and recovery.
 
 1. Connect a backed-up or disposable FATXplorer-formatted Xbox 360 drive.
 2. Open **Device Viewer**. The app requests UAC elevation when no FATX device is accessible to the non-elevated process.
 3. Confirm the expected physical device, partitions, capacity, and free space before writing anything.
 4. Open `Drive:\Content\`. This is Hdd1. Do not put `launch.ini` in `System Partition`; that partition is HddX.
-5. On the PC, create a small test tree containing:
+5. Change the editable Xbox drive name, apply it, refresh the device, and confirm the new name persists.
+6. On the PC, create a small test tree containing:
    - an empty directory;
    - a zero-byte file;
    - nested directories;
    - several ordinary files.
-6. Copy PC → Content using the button, F5, and drag/drop in separate runs.
-7. Modify one source file and copy the tree again to exercise Replace, Replace All, Skip, and Skip All.
-8. Exercise Pause and Cancel. Cancel intentionally finishes the current file before stopping.
-9. Copy the completed test tree FATX → a new empty PC directory.
-10. Compare relative paths and SHA-256 hashes. Set both variables to the directories that directly contain the same test-tree contents:
+7. Copy PC → Content using the button, F5, and drag/drop in separate runs.
+8. Modify one source file and copy the tree again to exercise Replace, Replace All, Skip, and Skip All.
+9. Exercise Pause and Cancel. Cancel intentionally finishes the current file before stopping.
+10. Copy the completed test tree FATX → a new empty PC directory.
+11. Compare relative paths and SHA-256 hashes. Set both variables to the directories that directly contain the same test-tree contents:
 
     ```powershell
     $sourceRoot = (Resolve-Path .\source-test).Path
@@ -99,15 +100,15 @@ Total Velocity 0.2.0 Alpha includes an erase-and-format workflow for eligible di
 
     No output means the file paths and hashes match. Confirm empty directories separately because they have no file hash.
 
-11. Reopen the drive with FATXplorer and confirm the filesystem is healthy.
-12. Only then test the intended full data set.
-13. After a large transfer, extract a representative sample back to PC and hash-compare it.
+12. Reopen the drive with FATXplorer and confirm the filesystem is healthy.
+13. Only then test the intended full data set.
+14. After a large transfer, extract a representative sample back to PC and hash-compare it.
 
-The 0.2.0 Alpha hardware run sustained write throughput through dense small-file portions of the transfer. The former allocation path had reduced observed speed by roughly half in those sections. Future allocator changes should repeat this workload as a performance regression test as well as completing the integrity checks above.
+The 0.2.1 Alpha hardware run sustained write throughput through dense small-file portions of the transfer. The former allocation path had reduced observed speed by roughly half in those sections. Future allocator changes should repeat this workload as a performance regression test as well as completing the integrity checks above.
 
 ## Important current boundaries
 
-- Total Velocity 0.2.0 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
+- Total Velocity 0.2.1 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
 - FATX files must be smaller than 4 GiB; transfer preflight rejects larger files before copying begins.
 - FATX filename rules and the 42-character component limit are checked before PC → FATX transfer.
 - Copy transfers are threaded. Device backup/restore and large recursive deletion still use legacy synchronous backend paths.

@@ -4,11 +4,11 @@
 
 ![Total Velocity dual-pane storage manager](images/screenshot1.png)
 
-Current release: **0.2.0-alpha**
+Current release: **0.2.1-alpha**
 
 Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
 
-## New in 0.2.0-alpha
+## New in 0.2.1-alpha
 
 - Guarded Windows erase-and-format workflow for eligible Xbox 360 RGH/JTAG disks.
 - Accepts completely RAW disks, disposable MBR/GPT disks, and existing or partial XTAF layouts.
@@ -21,6 +21,7 @@ Total Velocity is a modernized fork of Velocity focused on managing physical Xbo
 - Dedicated formatter worker thread with stage and byte progress.
 - Exact disk identity display, multiple destructive warnings, and typed `ERASE PHYSICALDRIVE#` confirmation.
 - Account-free MSYS2 release build now produces `Total-Velocity.exe` and deploys its recursive runtime DLL dependencies.
+- Editable Xbox FATX drive name with refresh persistence.
 
 The formatter was hardware-tested on a completely RAW 1 TB WDC SATA SSD through a USB NGFF/SATA adapter. It completed successfully and Total Velocity detected only the expected `Content` and `System Partition` XTAF volumes afterward. During the subsequent content transfer, throughput remained sustained through dense runs of small files; the former allocation path had reduced observed write speed by roughly half in those sections. See [FORMATTER.md](FORMATTER.md) before using it.
 
@@ -56,7 +57,7 @@ This release modernizes storage management without replacing the existing parser
 - `launch.ini` belongs at `Drive:\Content\` (Hdd1), not `System Partition` (HddX).
 - Formatting permanently erases the selected physical disk. Verify its model, serial, capacity and disk number before confirming.
 - The formatter is restricted to Xbox 360 RGH/JTAG use, 512-byte logical sectors and the standard layout up to 2 TB. It does not create a Microsoft-signed security sector and cannot turn an arbitrary disk into a retail-console drive.
-- Total Velocity 0.2.0 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
+- Total Velocity 0.2.1 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
 - Successfully tested with a FATXplorer-formatted 2 TB internal SSD using a complete 43,615-file / approximately 135.9 GB transfer.
 - The new two-volume formatter was tested on a completely RAW 1 TB physical SSD.
 - Xbox 360 XL drives larger than 2 TB remain experimental and unverified.
@@ -72,10 +73,10 @@ See [VELOCITY_STORAGE_MANAGER.md](VELOCITY_STORAGE_MANAGER.md) for implementatio
 
 - Application: **Total Velocity**
 - Repository: **Total-Velocity**
-- Version: **0.2.0-alpha**
-- Git tag: **v0.2.0-alpha**
-- Release title: **Total Velocity 0.2.0 Alpha**
-- Windows package: **Total-Velocity-v0.2.0-alpha-windows-x64.zip**
+- Version: **0.2.1-alpha**
+- Git tag: **v0.2.1-alpha**
+- Release title: **Total Velocity 0.2.1 Alpha**
+- Windows package: **Total-Velocity-v0.2.1-alpha-windows-x64.zip**
 
 ---
 

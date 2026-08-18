@@ -1,10 +1,10 @@
-# Total Velocity 0.2.0 Alpha
+# Total Velocity 0.2.1 Alpha
 
 Total Velocity transforms Velocity's Device Viewer into a dual-pane Xbox 360 storage manager while retaining XboxInternals and the existing FATX parser/writer.
 
 This alpha release is based on Velocity master commit [`cf0b84c`](https://github.com/hetelek/Velocity/commit/cf0b84cc8bbfad09c655476c6a3c762836ce1246) (`build_windows cleanup`).
 
-## Included in Total Velocity 0.2.0 Alpha
+## Included in Total Velocity 0.2.1 Alpha
 
 - Qt 6 / C++20 desktop UI; no ImGui rewrite.
 - PC pane backed by `QFileSystemModel`.
@@ -32,7 +32,7 @@ This alpha release is based on Velocity master commit [`cf0b84c`](https://github
 
 Total Velocity 0.1.0 Alpha successfully completed a full 43,615-file / approximately 135.9 GB transfer to a FATXplorer-formatted 2 TB internal SSD.
 
-The 0.2.0 Alpha formatter successfully erased and formatted a completely RAW 1 TB WDC SATA SSD connected through a USB NGFF/SATA adapter. Total Velocity subsequently recognized only the expected `Content` and `System Partition` volumes.
+The 0.2.1 Alpha formatter successfully erased and formatted a completely RAW 1 TB WDC SATA SSD connected through a USB NGFF/SATA adapter. Total Velocity subsequently recognized only the expected `Content` and `System Partition` volumes.
 
 The follow-up content transfer also sustained its write rate when it reached directories containing large numbers of small files. With the former per-cluster allocation path, observed throughput in those sections had fallen by roughly half. This hardware result validates the compact free-range allocator under the workload it was designed to improve.
 
@@ -56,7 +56,7 @@ Xbox 360 XL HDD patches and FATXplorer XL formatting are required. Never connect
 - FATX files must be smaller than 4 GiB.
 - FATX file and folder names are limited to 42 characters and must use valid FATX characters.
 - The GUI currently relaunches with UAC elevation when raw physical-disk access is unavailable.
-- The 0.2.0-alpha formatter is Windows-only, destructive, limited to 512-byte logical sectors and the standard Xbox 360 RGH/JTAG layout up to 2 TB.
+- The 0.2.1-alpha formatter is Windows-only, destructive, limited to 512-byte logical sectors and the standard Xbox 360 RGH/JTAG layout up to 2 TB.
 - Formatting produces only `Content` and `System Partition`; optional System Auxiliary/Extended update regions and cache areas are not exposed as XTAF volumes.
 
 ## Source layout

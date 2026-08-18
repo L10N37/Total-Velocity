@@ -1,6 +1,6 @@
-# Total Velocity 0.2 Xbox 360 formatter
+# Total Velocity 0.2.1 Xbox 360 formatter
 
-Total Velocity 0.2.0 Alpha includes a deliberately guarded formatter for standard Xbox 360 internal-drive layouts up to 2 TB. It can erase completely RAW disks, disposable MBR/GPT layouts, and existing or partial XTAF metadata.
+Total Velocity 0.2.1 Alpha includes a deliberately guarded formatter for standard Xbox 360 internal-drive layouts up to 2 TB. It can erase completely RAW disks, disposable MBR/GPT layouts, and existing or partial XTAF metadata.
 
 It does **not** create or clone a Microsoft-signed security sector. Formatting an arbitrary disk with this tool does not make it compatible with an unmodified retail console. Use it only for RGH/JTAG consoles and never select a disk containing wanted data.
 
