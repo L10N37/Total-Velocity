@@ -22,6 +22,7 @@ public:
     ~TransferQueueDialog() override;
 
     void start();
+    bool isTransferRunning() const;
 
 signals:
     void transferCompleted(bool changedDevice);
@@ -31,7 +32,8 @@ protected:
 
 private slots:
     void updateProgress(int filesDone, int filesTotal, quint64 bytesDone, quint64 bytesTotal,
-            double bytesPerSecond, qint64 etaSeconds);
+            double bytesPerSecond, double filesPerSecond, qint64 etaSeconds,
+            bool metadataDominated);
     void handleOverwrite(const QString &source, const QString &destination, bool directory);
     void handleFinished(bool cancelled, const QString &error);
     void togglePause();

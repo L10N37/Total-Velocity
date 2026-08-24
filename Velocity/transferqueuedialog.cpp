@@ -60,6 +60,14 @@ TransferQueueDialog::TransferQueueDialog(VelocityTransferDirection direction, Fa
     connect(worker, &TransferWorker::currentItemChanged, currentLabel, &QLabel::setText);
     connect(worker, &TransferWorker::currentFileProgressChanged, this,
             [this](quint64 done, quint64 total) {
+        if (total > 0 && total <= 64 * 1024 && done == 0)
+        {
+            fileProgress->setRange(0, 0);
+            fileProgress->setFormat("Writing small file...");
+            return;
+        }
+        fileProgress->setRange(0, 1000);
+        fileProgress->setFormat(total == 0 ? "Creating directory..." : "Current file: %p%");
         const int value = total == 0 ? 1000 :
                 static_cast<int>((static_cast<long double>(done) * 1000) / total);
         fileProgress->setValue(qBound(0, value, 1000));
@@ -67,7 +75,10 @@ TransferQueueDialog::TransferQueueDialog(VelocityTransferDirection direction, Fa
     connect(worker, &TransferWorker::progressChanged, this, &TransferQueueDialog::updateProgress);
     connect(worker, &TransferWorker::overwriteRequested, this, &TransferQueueDialog::handleOverwrite);
     connect(worker, &TransferWorker::finished, this, &TransferQueueDialog::handleFinished);
-    connect(worker, &TransferWorker::finished, thread, &QThread::quit);
+    // QThread::quit() is thread-safe. Invoke it directly from the worker's
+    // completion signal so shutdown never depends on another GUI event.
+    connect(worker, &TransferWorker::finished, thread, &QThread::quit,
+            Qt::DirectConnection);
     connect(thread, &QThread::finished, worker, &QObject::deleteLater);
     connect(pauseButton, &QPushButton::clicked, this, &TransferQueueDialog::togglePause);
     connect(cancelButton, &QPushButton::clicked, this, &TransferQueueDialog::cancelTransfer);
@@ -89,6 +100,11 @@ void TransferQueueDialog::start()
     thread->start();
 }
 
+bool TransferQueueDialog::isTransferRunning() const
+{
+    return running;
+}
+
 void TransferQueueDialog::closeEvent(QCloseEvent *event)
 {
     if (running)
@@ -102,17 +118,36 @@ void TransferQueueDialog::closeEvent(QCloseEvent *event)
 }
 
 void TransferQueueDialog::updateProgress(int filesDone, int filesTotal, quint64 bytesDone,
-        quint64 bytesTotal, double bytesPerSecond, qint64 etaSeconds)
+        quint64 bytesTotal, double bytesPerSecond, double filesPerSecond,
+        qint64 etaSeconds, bool metadataDominated)
 {
     filesLabel->setText(QString("Files: %1 / %2").arg(filesDone).arg(filesTotal));
     bytesLabel->setText(QString("Transferred: %1 / %2")
             .arg(formatBytes(bytesDone), formatBytes(bytesTotal)));
-    speedLabel->setText(bytesPerSecond > 0.0 ?
-            QString("Speed: %1/s").arg(formatBytes(static_cast<quint64>(bytesPerSecond))) : "Speed: --");
-    etaLabel->setText(QString("ETA: %1").arg(formatEta(etaSeconds)));
+    if (metadataDominated)
+    {
+        speedLabel->setText(QString("Activity: %1 files/s — %2")
+                .arg(filesPerSecond, 0, 'f', filesPerSecond < 10.0 ? 1 : 0)
+                .arg(direction == VelocityTransferDirection::LocalToFatx ?
+                        "creating FATX entries" : "creating local files"));
+        etaLabel->setText("ETA: calculating after file setup");
+    }
+    else
+    {
+        QString speed = bytesPerSecond > 0.0 ?
+                QString("Speed: %1/s").arg(formatBytes(static_cast<quint64>(bytesPerSecond))) :
+                "Speed: calculating...";
+        if (filesPerSecond > 0.0)
+            speed += QString("  •  %1 files/s").arg(filesPerSecond, 0, 'f',
+                    filesPerSecond < 10.0 ? 1 : 0);
+        speedLabel->setText(speed);
+        etaLabel->setText(QString("ETA: %1").arg(formatEta(etaSeconds)));
+    }
 
     const int overall = bytesTotal == 0 ? 1000 :
             static_cast<int>((static_cast<long double>(bytesDone) * 1000) / bytesTotal);
+    overallProgress->setFormat(metadataDominated ?
+            "Overall data: %p% (file setup active)" : "Overall: %p%");
     overallProgress->setValue(qBound(0, overall, 1000));
 
 }
@@ -165,6 +200,7 @@ void TransferQueueDialog::handleFinished(bool cancelled, const QString &error)
     else
     {
         currentLabel->setText("Transfer completed");
+        overallProgress->setFormat("Overall: %p%");
         overallProgress->setValue(1000);
         fileProgress->setValue(1000);
     }

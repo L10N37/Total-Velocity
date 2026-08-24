@@ -273,11 +273,43 @@ QString TransferWorker::fatxDestinationPath(const QString &relativePath) const
 void TransferWorker::emitProgress(quint64 currentFileBytes)
 {
     const quint64 bytesDone = std::min(totalBytes, completedBytes + currentFileBytes);
-    const qint64 elapsedMs = std::max<qint64>(1, timer.elapsed());
-    const double speed = static_cast<double>(bytesDone) * 1000.0 / elapsedMs;
+    const qint64 elapsedMs = timer.elapsed();
+    const ProgressSample current { elapsedMs, bytesDone, completedFiles };
+    if (!progressSamples.isEmpty() && elapsedMs - progressSamples.back().elapsedMs > 15000)
+        progressSamples.clear();
+    constexpr qint64 SampleIntervalMs = 250;
+    if (progressSamples.isEmpty() ||
+            elapsedMs - progressSamples.back().elapsedMs >= SampleIntervalMs)
+        progressSamples.enqueue(current);
+
+    constexpr qint64 RollingWindowMs = 8000;
+    const qint64 cutoff = elapsedMs - RollingWindowMs;
+    while (progressSamples.size() > 2 && progressSamples.at(1).elapsedMs <= cutoff)
+        progressSamples.dequeue();
+
+    double speed = 0.0;
+    double fileRate = 0.0;
+    qint64 sampleDuration = 0;
+    quint64 sampleBytes = 0;
+    int sampleFiles = 0;
+    if (!progressSamples.isEmpty() && current.elapsedMs > progressSamples.front().elapsedMs)
+    {
+        const ProgressSample &oldest = progressSamples.front();
+        sampleDuration = std::max<qint64>(1, current.elapsedMs - oldest.elapsedMs);
+        sampleBytes = current.bytesDone - oldest.bytesDone;
+        sampleFiles = current.filesDone - oldest.filesDone;
+        speed = static_cast<double>(sampleBytes) * 1000.0 / sampleDuration;
+        fileRate = static_cast<double>(sampleFiles) * 1000.0 / sampleDuration;
+    }
+
+    const bool metadataDominated = sampleDuration >= 1500 && sampleFiles > 0 &&
+            (sampleBytes < static_cast<quint64>(sampleFiles) * 64 * 1024 || speed < 128 * 1024);
     qint64 eta = -1;
-    if (speed > 1.0 && bytesDone < totalBytes)
+    const quint64 minimumEtaBytes = std::min<quint64>(totalBytes, 1024 * 1024);
+    if (!metadataDominated && sampleDuration >= 3000 && sampleBytes >= minimumEtaBytes &&
+            speed >= 1024.0 && bytesDone < totalBytes)
         eta = static_cast<qint64>((totalBytes - bytesDone) / speed);
 
-    emit progressChanged(completedFiles, totalFiles, bytesDone, totalBytes, speed, eta);
+    emit progressChanged(completedFiles, totalFiles, bytesDone, totalBytes,
+            speed, fileRate, eta, metadataDominated);
 }

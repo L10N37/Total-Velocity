@@ -1,5 +1,6 @@
 #include "deviceviewer.h"
 
+#include "commanderitemdelegate.h"
 #include "fatxfiledialog.h"
 #include "fatxformatdialog.h"
 #include "flashdriveconfigdatadialog.h"
@@ -27,6 +28,8 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -34,11 +37,14 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QModelIndex>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyle>
+#include <QTimer>
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -78,6 +84,7 @@ DeviceViewer::DeviceViewer(QStatusBar *statusBar, QList<QAction*> gpdActions,
     populateLocalDrives();
     navigateLocal(QDir::homePath());
     navigateFatx("Drive:\\");
+    setActivePane(ActivePane::Local);
 }
 
 DeviceViewer::~DeviceViewer()
@@ -88,7 +95,7 @@ DeviceViewer::~DeviceViewer()
 
 void DeviceViewer::buildUi()
 {
-    setWindowTitle("Velocity Storage Manager");
+    setWindowTitle("Total Velocity Storage Manager");
     setWindowIcon(QIcon(":/Images/Leaner.png"));
     resize(1320, 760);
     setMinimumSize(1000, 600);
@@ -125,27 +132,26 @@ void DeviceViewer::buildUi()
 
     auto *splitter = new QSplitter(Qt::Horizontal, this);
     splitter->addWidget(buildLocalPane());
-    auto *copyControls = new QWidget(splitter);
-    copyControls->setMaximumWidth(92);
-    auto *copyLayout = new QVBoxLayout(copyControls);
-    copyLayout->addStretch();
-    copyToFatxButton = new QPushButton("Copy  >", copyControls);
-    copyToFatxButton->setToolTip("Copy selected PC files to the current Xbox folder (F5)");
-    copyToLocalButton = new QPushButton("<  Copy", copyControls);
-    copyToLocalButton->setToolTip("Copy selected Xbox files to the current PC folder (F5)");
-    copyLayout->addWidget(copyToFatxButton);
-    copyLayout->addWidget(copyToLocalButton);
-    copyLayout->addSpacing(10);
-    auto *f5Label = new QLabel("F5 copies from\nthe active pane", copyControls);
-    f5Label->setAlignment(Qt::AlignCenter);
-    copyLayout->addWidget(f5Label);
-    copyLayout->addStretch();
-    splitter->addWidget(copyControls);
     splitter->addWidget(buildFatxPane());
     splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 0);
-    splitter->setStretchFactor(2, 1);
+    splitter->setStretchFactor(1, 1);
+    splitter->setChildrenCollapsible(false);
     mainLayout->addWidget(splitter, 1);
+
+    auto *commandBar = new QHBoxLayout();
+    commandBar->addStretch();
+    copyToFatxButton = new QPushButton("F5  Copy PC  →  Xbox", this);
+    copyToFatxButton->setToolTip("Copy selected PC files to the current Xbox folder (F5)");
+    copyToLocalButton = new QPushButton("F5  Copy Xbox  →  PC", this);
+    copyToLocalButton->setToolTip("Copy selected Xbox files to the current PC folder (F5)");
+    commandBar->addWidget(copyToFatxButton);
+    commandBar->addWidget(copyToLocalButton);
+    auto *selectionHelp = new QLabel(
+            "Right-click: mark red    |    Hold right-click: menu    |    Space/Insert: mark", this);
+    selectionHelp->setAlignment(Qt::AlignCenter);
+    commandBar->addWidget(selectionHelp);
+    commandBar->addStretch();
+    mainLayout->addLayout(commandBar);
 
     auto *footer = new QHBoxLayout();
     spaceLabel = new QLabel("Connect an Xbox FATX device to begin.", this);
@@ -171,6 +177,7 @@ void DeviceViewer::buildUi()
 QWidget *DeviceViewer::buildLocalPane()
 {
     auto *group = new QGroupBox("PC", this);
+    group->setObjectName("CommanderPane");
     auto *layout = new QVBoxLayout(group);
     auto *toolbar = new QHBoxLayout();
     localDriveCombo = new QComboBox(group);
@@ -189,34 +196,48 @@ QWidget *DeviceViewer::buildLocalPane()
     layout->addLayout(toolbar);
 
     localPathEdit = new QLineEdit(group);
+    localPathEdit->setObjectName("CommanderPath");
     layout->addWidget(localPathEdit);
     localModel = new QFileSystemModel(group);
     localModel->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs);
     localModel->setReadOnly(false);
     localModel->setRootPath(QString());
     localView = new QTreeView(group);
+    localView->setObjectName("CommanderTable");
     localView->setModel(localModel);
     localView->setSelectionMode(QAbstractItemView::ExtendedSelection);
     localView->setSelectionBehavior(QAbstractItemView::SelectRows);
-    localView->setAlternatingRowColors(true);
+    localView->setAlternatingRowColors(false);
     localView->setSortingEnabled(true);
     localView->sortByColumn(0, Qt::AscendingOrder);
+    localView->setRootIsDecorated(false);
+    localView->setItemsExpandable(false);
+    localView->setExpandsOnDoubleClick(false);
+    localView->setIndentation(0);
+    localView->setUniformRowHeights(true);
     localView->setDragEnabled(true);
     localView->setAcceptDrops(true);
     localView->setDragDropMode(QAbstractItemView::DragDrop);
     localView->setDropIndicatorShown(true);
-    localView->hideColumn(2);
     localView->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     localView->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    localView->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     localView->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    localView->setContextMenuPolicy(Qt::CustomContextMenu);
+    localView->setContextMenuPolicy(Qt::NoContextMenu);
+    localView->setItemDelegate(new CommanderItemDelegate([this](const QModelIndex &index) {
+        return localMarks.contains(localPathForIndex(index));
+    }, localView));
     layout->addWidget(localView, 1);
+    localMarkLabel = new QLabel("Marked: 0 items", group);
+    localMarkLabel->setObjectName("CommanderMarkStatus");
+    layout->addWidget(localMarkLabel);
     return group;
 }
 
 QWidget *DeviceViewer::buildFatxPane()
 {
     auto *group = new QGroupBox("Xbox 360 FATX", this);
+    group->setObjectName("CommanderPane");
     auto *layout = new QVBoxLayout(group);
     auto *toolbar = new QHBoxLayout();
     fatxBackButton = new QPushButton("Back", group);
@@ -232,23 +253,37 @@ QWidget *DeviceViewer::buildFatxPane()
     layout->addLayout(toolbar);
 
     fatxPathEdit = new QLineEdit(group);
+    fatxPathEdit->setObjectName("CommanderPath");
     layout->addWidget(fatxPathEdit);
     fatxView = new DragDropTreeWidget(group);
-    fatxView->setColumnCount(3);
-    fatxView->setHeaderLabels({ "Name", "Size", "Modified" });
+    fatxView->setObjectName("CommanderTable");
+    fatxView->setColumnCount(4);
+    fatxView->setHeaderLabels({ "Name", "Size", "Type", "Modified" });
     fatxView->setSelectionMode(QAbstractItemView::ExtendedSelection);
     fatxView->setSelectionBehavior(QAbstractItemView::SelectRows);
-    fatxView->setAlternatingRowColors(true);
+    fatxView->setAlternatingRowColors(false);
     fatxView->setSortingEnabled(true);
     fatxView->sortByColumn(0, Qt::AscendingOrder);
+    fatxView->setRootIsDecorated(false);
+    fatxView->setItemsExpandable(false);
+    fatxView->setExpandsOnDoubleClick(false);
+    fatxView->setIndentation(0);
+    fatxView->setUniformRowHeights(true);
     fatxView->setDragEnabled(true);
     fatxView->setAcceptDrops(true);
     fatxView->setDragDropMode(QAbstractItemView::DragDrop);
-    fatxView->setContextMenuPolicy(Qt::CustomContextMenu);
+    fatxView->setContextMenuPolicy(Qt::NoContextMenu);
     fatxView->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     fatxView->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     fatxView->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    fatxView->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    fatxView->setItemDelegate(new CommanderItemDelegate([this](const QModelIndex &index) {
+        return fatxMarks.contains(fatxPathForIndex(index));
+    }, fatxView));
     layout->addWidget(fatxView, 1);
+    fatxMarkLabel = new QLabel("Marked: 0 items", group);
+    fatxMarkLabel->setObjectName("CommanderMarkStatus");
+    layout->addWidget(fatxMarkLabel);
     return group;
 }
 
@@ -257,23 +292,28 @@ void DeviceViewer::wireUi()
     localView->installEventFilter(this);
     localView->viewport()->installEventFilter(this);
     fatxView->installEventFilter(this);
+    fatxView->viewport()->installEventFilter(this);
     connect(localView, &QTreeView::doubleClicked, this, [this](const QModelIndex &index) {
         const QString path = localModel->filePath(index);
         if (QFileInfo(path).isDir())
             navigateLocal(path);
     });
-    connect(localView, &QTreeView::customContextMenuRequested,
-            this, &DeviceViewer::showLocalContextMenu);
     connect(fatxView, &QTreeWidget::itemDoubleClicked, this,
             [this](QTreeWidgetItem *item, int) {
         FatxFileEntry *entry = item->data(0, EntryRole).value<FatxFileEntry*>();
         if (entry && item->data(0, DirectoryRole).toBool())
             navigateFatx(entryPath(entry));
     });
-    connect(fatxView, &QTreeWidget::customContextMenuRequested,
-            this, &DeviceViewer::showFatxContextMenu);
     connect(localPathEdit, &QLineEdit::returnPressed, this,
             [this]() { navigateLocal(localPathEdit->text()); });
+    connect(localModel, &QFileSystemModel::directoryLoaded, this, [this](const QString &path) {
+        if (QDir::cleanPath(path).compare(QDir::cleanPath(localPathEdit->text()),
+                Qt::CaseInsensitive) != 0)
+            return;
+        syncLocalSelectionToMarks();
+        updateMarkStatus();
+        refreshMarkPainting();
+    });
     connect(fatxPathEdit, &QLineEdit::returnPressed, this,
             [this]() { navigateFatx(fatxPathEdit->text()); });
     connect(localDriveCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
@@ -342,14 +382,140 @@ void DeviceViewer::wireUi()
 
 bool DeviceViewer::eventFilter(QObject *watched, QEvent *event)
 {
-    if ((watched == localView || watched == localView->viewport()) &&
-            (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress))
-        activePane = ActivePane::Local;
-    else if (watched == fatxView &&
-            (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress))
-        activePane = ActivePane::Fatx;
+    const bool localObject = watched == localView || watched == localView->viewport();
+    const bool fatxObject = watched == fatxView || watched == fatxView->viewport();
+    const bool localViewport = watched == localView->viewport();
+    const bool fatxViewport = watched == fatxView->viewport();
 
-    if (watched == localView->viewport())
+    if (localObject &&
+            (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress))
+        setActivePane(ActivePane::Local);
+    else if (fatxObject &&
+            (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonPress))
+        setActivePane(ActivePane::Fatx);
+
+    if ((localObject || fatxObject) && event->type() == QEvent::KeyPress)
+    {
+        auto *key = static_cast<QKeyEvent*>(event);
+        if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) &&
+                key->modifiers() == Qt::NoModifier)
+        {
+            if (activePane == ActivePane::Local)
+            {
+                const QString path = localPathForIndex(localView->currentIndex());
+                if (QFileInfo(path).isDir())
+                    navigateLocal(path);
+            }
+            else
+            {
+                QTreeWidgetItem *item = fatxView->currentItem();
+                FatxFileEntry *entry = item ? item->data(0, EntryRole).value<FatxFileEntry*>() : nullptr;
+                if (entry && item->data(0, DirectoryRole).toBool())
+                    navigateFatx(entryPath(entry));
+            }
+            return true;
+        }
+        if (key->key() == Qt::Key_Backspace && key->modifiers() == Qt::NoModifier)
+        {
+            if (activePane == ActivePane::Local)
+                localUpButton->click();
+            else
+                fatxUpButton->click();
+            return true;
+        }
+        if ((key->key() == Qt::Key_Space || key->key() == Qt::Key_Insert) &&
+                key->modifiers() == Qt::NoModifier)
+        {
+            toggleCurrentMark();
+            return true;
+        }
+        if (key->key() == Qt::Key_A && key->modifiers() == Qt::ControlModifier)
+        {
+            markAllVisible();
+            return true;
+        }
+        if (key->key() == Qt::Key_Escape && key->modifiers() == Qt::NoModifier)
+        {
+            clearActiveMarks();
+            return true;
+        }
+        if (key->key() == Qt::Key_Menu ||
+                (key->key() == Qt::Key_F10 && key->modifiers() == Qt::ShiftModifier))
+        {
+            if (activePane == ActivePane::Local)
+            {
+                const QModelIndex current = localView->currentIndex();
+                const QPoint point = current.isValid() ? localView->visualRect(current).center() : QPoint(8, 8);
+                showLocalContextMenu(point);
+            }
+            else
+            {
+                QTreeWidgetItem *item = fatxView->currentItem();
+                const QPoint point = item ? fatxView->visualItemRect(item).center() : QPoint(8, 8);
+                showFatxContextMenu(point);
+            }
+            return true;
+        }
+    }
+
+    if ((localViewport || fatxViewport) && event->type() == QEvent::MouseButtonPress)
+    {
+        auto *mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::RightButton)
+        {
+            setActivePane(localViewport ? ActivePane::Local : ActivePane::Fatx);
+            rightClickPane = localViewport ? RightClickPane::Local : RightClickPane::Fatx;
+            rightClickTimer.start();
+            return true;
+        }
+        if (localViewport && mouse->button() == Qt::LeftButton && !localMarks.isEmpty())
+            QTimer::singleShot(0, this, &DeviceViewer::syncLocalSelectionToMarks);
+    }
+
+    if ((localViewport || fatxViewport) && event->type() == QEvent::MouseButtonRelease)
+    {
+        auto *mouse = static_cast<QMouseEvent*>(event);
+        const RightClickPane releasedPane = localViewport ? RightClickPane::Local : RightClickPane::Fatx;
+        if (mouse->button() == Qt::RightButton && rightClickPane == releasedPane)
+        {
+            const QPoint point = mouse->position().toPoint();
+            const bool contextMenu = rightClickTimer.isValid() && rightClickTimer.elapsed() >= 550;
+            if (localViewport)
+            {
+                const QModelIndex index = localView->indexAt(point);
+                if (index.isValid())
+                    localView->setCurrentIndex(index.siblingAtColumn(0));
+                if (contextMenu)
+                {
+                    if (localMarks.isEmpty() && index.isValid())
+                        localView->selectionModel()->select(index,
+                                QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                    showLocalContextMenu(point);
+                }
+                else if (index.isValid())
+                    toggleLocalMark(index);
+            }
+            else
+            {
+                const QModelIndex index = fatxView->indexAt(point);
+                if (index.isValid())
+                    fatxView->setCurrentItem(fatxView->topLevelItem(index.row()));
+                if (contextMenu)
+                {
+                    if (fatxMarks.isEmpty() && index.isValid())
+                        fatxView->setCurrentItem(fatxView->topLevelItem(index.row()), 0,
+                                QItemSelectionModel::ClearAndSelect);
+                    showFatxContextMenu(point);
+                }
+                else if (index.isValid())
+                    toggleFatxMark(index);
+            }
+            rightClickPane = RightClickPane::None;
+            return true;
+        }
+    }
+
+    if (localViewport)
     {
         if ((event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove) &&
                 static_cast<QDropEvent*>(event)->mimeData()->hasFormat("application/x-velocity-fatx"))
@@ -388,6 +554,12 @@ void DeviceViewer::navigateLocal(const QString &path, bool addHistory)
         return;
     }
     const QString absolute = QDir(info.absoluteFilePath()).absolutePath();
+    const QString previous = QDir::cleanPath(QDir::fromNativeSeparators(localPathEdit->text()));
+    if (!previous.isEmpty() && previous.compare(QDir::cleanPath(absolute), Qt::CaseInsensitive) != 0)
+    {
+        localMarks.clear();
+        updateMarkStatus();
+    }
     localModel->setRootPath(absolute);
     localView->setRootIndex(localModel->index(absolute));
     localPathEdit->setText(QDir::toNativeSeparators(absolute));
@@ -405,6 +577,11 @@ void DeviceViewer::navigateLocal(const QString &path, bool addHistory)
 void DeviceViewer::navigateFatx(const QString &path, bool addHistory)
 {
     const QString cleaned = cleanFatxPath(path);
+    if (cleaned.compare(currentFatxPath, Qt::CaseInsensitive) != 0)
+    {
+        fatxMarks.clear();
+        updateMarkStatus();
+    }
     if (!currentDrive && cleaned != "Drive:\\")
         return;
     if (cleaned == "Drive:\\")
@@ -453,9 +630,17 @@ void DeviceViewer::loadFatxRoot()
         item->setIcon(0, QIcon(":/Images/partition.png"));
         item->setText(0, QString::fromStdString(partition->name));
         item->setText(1, QString::fromStdString(ByteSizeToString(partition->size)));
+        item->setText(2, "Partition");
         item->setData(0, EntryRole, QVariant::fromValue(&partition->root));
         item->setData(0, DirectoryRole, true);
+        item->setData(0, PathRole, "Drive:\\" + QString::fromStdString(partition->name));
     }
+    QSet<QString> visiblePaths;
+    for (int row = 0; row < fatxView->topLevelItemCount(); row++)
+        visiblePaths.insert(cleanFatxPath(fatxView->topLevelItem(row)->data(0, PathRole).toString()));
+    fatxMarks.intersect(visiblePaths);
+    updateMarkStatus();
+    refreshMarkPainting();
     spaceLabel->setText("Choose Content for Hdd1 files. System Partition is HddX compatibility data.");
 }
 
@@ -477,16 +662,24 @@ void DeviceViewer::loadFatxDirectory(FatxFileEntry *directory)
             item->setText(0, QString::fromStdString(entry.name));
             if (!isDirectory)
                 item->setText(1, QString::fromStdString(ByteSizeToString(entry.fileSize)));
+            item->setText(2, isDirectory ? "Folder" : QFileInfo(QString::fromStdString(entry.name)).suffix().toUpper());
             const MSTime modified = DWORDToMSTime(entry.lastWriteDate);
             const QDate date(modified.year, modified.month, modified.monthDay);
             if (date.isValid())
-                item->setText(2, date.toString(QLocale::system().dateFormat(QLocale::ShortFormat)));
+                item->setText(3, date.toString(QLocale::system().dateFormat(QLocale::ShortFormat)));
             item->setData(0, EntryRole, QVariant::fromValue(&entry));
             item->setData(0, DirectoryRole, isDirectory);
+            item->setData(0, PathRole, entryPath(&entry));
         }
         fatxView->setSortingEnabled(true);
+        QSet<QString> visiblePaths;
+        for (int row = 0; row < fatxView->topLevelItemCount(); row++)
+            visiblePaths.insert(cleanFatxPath(fatxView->topLevelItem(row)->data(0, PathRole).toString()));
+        fatxMarks.intersect(visiblePaths);
         currentFatxDirectory = directory;
         updateSpaceLabel(directory->partition);
+        updateMarkStatus();
+        refreshMarkPainting();
     }
     catch (const std::string &error)
     {
@@ -523,6 +716,9 @@ void DeviceViewer::refreshLocal()
     const QString path = localPathEdit->text();
     localModel->setRootPath(QString());
     navigateLocal(path, false);
+    updateMarkStatus();
+    refreshMarkPainting();
+    syncLocalSelectionToMarks();
 }
 
 void DeviceViewer::LoadDrives()
@@ -534,6 +730,8 @@ void DeviceViewer::LoadDrives()
     deviceCombo->clear();
     currentDrive = nullptr;
     currentFatxDirectory = nullptr;
+    fatxMarks.clear();
+    updateMarkStatus();
     for (FatxDrive *drive : loadedDrives)
         delete drive;
     loadedDrives.clear();
@@ -586,6 +784,8 @@ void DeviceViewer::selectDrive(int index)
     if (changingDevice || index < 0 || index >= static_cast<int>(loadedDrives.size()))
         return;
     currentDrive = loadedDrives.at(index);
+    fatxMarks.clear();
+    updateMarkStatus();
     driveNameEdit->setText(driveDisplayName(currentDrive));
     driveNameEdit->setEnabled(true);
     for (QPushButton *button : { securityButton, partitionsButton, backupButton, restoreButton })
@@ -627,13 +827,27 @@ QString DeviceViewer::entryPath(const FatxFileEntry *entry) const
 
 FatxFileEntry *DeviceViewer::selectedFatxEntry() const
 {
-    const QList<QTreeWidgetItem*> items = fatxView->selectedItems();
-    return items.size() == 1 ? items.first()->data(0, EntryRole).value<FatxFileEntry*>() : nullptr;
+    const QList<FatxFileEntry*> entries = selectedFatxEntries();
+    return entries.size() == 1 ? entries.first() : nullptr;
 }
 
 QList<FatxFileEntry*> DeviceViewer::selectedFatxEntries() const
 {
     QList<FatxFileEntry*> entries;
+    if (!fatxMarks.isEmpty())
+    {
+        for (int row = 0; row < fatxView->topLevelItemCount(); row++)
+        {
+            QTreeWidgetItem *item = fatxView->topLevelItem(row);
+            if (!fatxMarks.contains(cleanFatxPath(item->data(0, PathRole).toString())))
+                continue;
+            FatxFileEntry *entry = item->data(0, EntryRole).value<FatxFileEntry*>();
+            if (entry)
+                entries << entry;
+        }
+        if (!entries.isEmpty())
+            return entries;
+    }
     for (QTreeWidgetItem *item : fatxView->selectedItems())
     {
         FatxFileEntry *entry = item->data(0, EntryRole).value<FatxFileEntry*>();
@@ -646,10 +860,208 @@ QList<FatxFileEntry*> DeviceViewer::selectedFatxEntries() const
 QStringList DeviceViewer::selectedLocalPaths() const
 {
     QStringList paths;
+    if (!localMarks.isEmpty())
+    {
+        for (const QString &path : localMarks)
+            if (QFileInfo::exists(path))
+                paths << path;
+        paths.sort(Qt::CaseInsensitive);
+        if (!paths.isEmpty())
+            return paths;
+    }
     const QModelIndexList rows = localView->selectionModel()->selectedRows(0);
     for (const QModelIndex &index : rows)
         paths << localModel->filePath(index);
     return paths;
+}
+
+void DeviceViewer::setActivePane(ActivePane pane)
+{
+    if (activePane == pane && localView->property("activePane").isValid())
+        return;
+    activePane = pane;
+    localView->setProperty("activePane", pane == ActivePane::Local);
+    fatxView->setProperty("activePane", pane == ActivePane::Fatx);
+    for (QWidget *view : { static_cast<QWidget*>(localView), static_cast<QWidget*>(fatxView) })
+    {
+        view->style()->unpolish(view);
+        view->style()->polish(view);
+        view->update();
+    }
+}
+
+QString DeviceViewer::localPathForIndex(const QModelIndex &index) const
+{
+    if (!index.isValid())
+        return QString();
+    return QDir::cleanPath(localModel->filePath(index.siblingAtColumn(0)));
+}
+
+QString DeviceViewer::fatxPathForIndex(const QModelIndex &index) const
+{
+    if (!index.isValid())
+        return QString();
+    return cleanFatxPath(index.siblingAtColumn(0).data(PathRole).toString());
+}
+
+void DeviceViewer::toggleLocalMark(const QModelIndex &index)
+{
+    const QString path = localPathForIndex(index);
+    if (path.isEmpty())
+        return;
+    if (localMarks.contains(path))
+        localMarks.remove(path);
+    else
+        localMarks.insert(path);
+    syncLocalSelectionToMarks();
+    updateMarkStatus();
+    refreshMarkPainting();
+}
+
+void DeviceViewer::toggleFatxMark(const QModelIndex &index)
+{
+    const QString path = fatxPathForIndex(index);
+    if (path.isEmpty())
+        return;
+    if (fatxMarks.contains(path))
+        fatxMarks.remove(path);
+    else
+        fatxMarks.insert(path);
+    updateMarkStatus();
+    refreshMarkPainting();
+}
+
+void DeviceViewer::toggleCurrentMark()
+{
+    if (activePane == ActivePane::Local)
+        toggleLocalMark(localView->currentIndex());
+    else
+        toggleFatxMark(fatxView->currentIndex());
+}
+
+void DeviceViewer::markAllVisible()
+{
+    if (activePane == ActivePane::Local)
+    {
+        QStringList visible;
+        const QModelIndex root = localView->rootIndex();
+        for (int row = 0; row < localModel->rowCount(root); row++)
+        {
+            const QString path = localPathForIndex(localModel->index(row, 0, root));
+            if (!path.isEmpty())
+                visible << path;
+        }
+        const bool allMarked = !visible.isEmpty() && std::all_of(visible.cbegin(), visible.cend(),
+                [this](const QString &path) { return localMarks.contains(path); });
+        for (const QString &path : visible)
+        {
+            if (allMarked)
+                localMarks.remove(path);
+            else
+                localMarks.insert(path);
+        }
+        syncLocalSelectionToMarks();
+    }
+    else
+    {
+        QStringList visible;
+        for (int row = 0; row < fatxView->topLevelItemCount(); row++)
+        {
+            const QString path = cleanFatxPath(fatxView->topLevelItem(row)->data(0, PathRole).toString());
+            if (!path.isEmpty())
+                visible << path;
+        }
+        const bool allMarked = !visible.isEmpty() && std::all_of(visible.cbegin(), visible.cend(),
+                [this](const QString &path) { return fatxMarks.contains(path); });
+        for (const QString &path : visible)
+        {
+            if (allMarked)
+                fatxMarks.remove(path);
+            else
+                fatxMarks.insert(path);
+        }
+    }
+    updateMarkStatus();
+    refreshMarkPainting();
+}
+
+void DeviceViewer::clearActiveMarks()
+{
+    if (activePane == ActivePane::Local)
+    {
+        localMarks.clear();
+        syncLocalSelectionToMarks();
+    }
+    else
+        fatxMarks.clear();
+    updateMarkStatus();
+    refreshMarkPainting();
+}
+
+void DeviceViewer::updateMarkStatus()
+{
+    quint64 localBytes = 0;
+    for (const QString &path : localMarks)
+    {
+        const QFileInfo info(path);
+        if (info.isFile())
+            localBytes += static_cast<quint64>(info.size());
+    }
+    if (localMarkLabel)
+    {
+        QString text = QString("Marked: %1 item(s)").arg(localMarks.size());
+        if (localBytes > 0)
+            text += " — " + QString::fromStdString(ByteSizeToString(localBytes));
+        localMarkLabel->setText(text);
+    }
+
+    quint64 fatxBytes = 0;
+    int visibleMarks = 0;
+    if (fatxView)
+    {
+        for (int row = 0; row < fatxView->topLevelItemCount(); row++)
+        {
+            QTreeWidgetItem *item = fatxView->topLevelItem(row);
+            if (!fatxMarks.contains(cleanFatxPath(item->data(0, PathRole).toString())))
+                continue;
+            visibleMarks++;
+            FatxFileEntry *entry = item->data(0, EntryRole).value<FatxFileEntry*>();
+            if (entry && !(entry->fileAttributes & FatxDirectory))
+                fatxBytes += entry->fileSize;
+        }
+    }
+    if (fatxMarkLabel)
+    {
+        QString text = QString("Marked: %1 item(s)").arg(visibleMarks);
+        if (fatxBytes > 0)
+            text += " — " + QString::fromStdString(ByteSizeToString(fatxBytes));
+        fatxMarkLabel->setText(text);
+    }
+}
+
+void DeviceViewer::refreshMarkPainting()
+{
+    if (localView)
+        localView->viewport()->update();
+    if (fatxView)
+        fatxView->viewport()->update();
+}
+
+void DeviceViewer::syncLocalSelectionToMarks()
+{
+    if (!localView || !localView->selectionModel())
+        return;
+    localView->selectionModel()->clearSelection();
+    if (localMarks.isEmpty())
+        return;
+    const QModelIndex root = localView->rootIndex();
+    for (int row = 0; row < localModel->rowCount(root); row++)
+    {
+        const QModelIndex index = localModel->index(row, 0, root);
+        if (localMarks.contains(localPathForIndex(index)))
+            localView->selectionModel()->select(index,
+                    QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    }
 }
 
 void DeviceViewer::updateNavigationButtons()
@@ -825,7 +1237,7 @@ void DeviceViewer::startTransfer(VelocityTransferDirection direction,
 
 void DeviceViewer::showLocalContextMenu(const QPoint &point)
 {
-    activePane = ActivePane::Local;
+    setActivePane(ActivePane::Local);
     const QStringList selection = selectedLocalPaths();
     QMenu menu(this);
     QAction *copy = menu.addAction("Copy selected to Xbox (F5)");
@@ -853,7 +1265,7 @@ void DeviceViewer::showLocalContextMenu(const QPoint &point)
 
 void DeviceViewer::showFatxContextMenu(const QPoint &point)
 {
-    activePane = ActivePane::Fatx;
+    setActivePane(ActivePane::Fatx);
     QMenu menu(this);
     QAction *copy = menu.addAction("Copy selected to PC (F5)");
     menu.addSeparator();
@@ -938,6 +1350,11 @@ void DeviceViewer::renameLocalSelection()
     QDir parent(info.absolutePath());
     if (!parent.rename(info.fileName(), name))
         QMessageBox::warning(this, "Rename", "The item could not be renamed.");
+    else
+    {
+        localMarks.clear();
+        refreshLocal();
+    }
 }
 
 void DeviceViewer::renameFatxSelection()
@@ -965,6 +1382,7 @@ void DeviceViewer::renameFatxSelection()
         entry->name = name.toStdString();
         FatxIO io = currentDrive->GetFatxIO(entry);
         io.WriteEntryToDisk();
+        fatxMarks.clear();
         refreshFatx(false);
     }
     catch (const std::string &error)
@@ -989,6 +1407,7 @@ void DeviceViewer::deleteLocalSelection()
             break;
         }
     }
+    localMarks.clear();
     refreshLocal();
 }
 
@@ -1004,6 +1423,7 @@ void DeviceViewer::deleteFatxSelection()
         for (FatxFileEntry *entry : entries)
             currentDrive->RemoveFile(entry);
         QApplication::restoreOverrideCursor();
+        fatxMarks.clear();
         refreshFatx(false);
     }
     catch (const std::string &error)

@@ -5,6 +5,7 @@
 #include <QList>
 #include <QMutex>
 #include <QObject>
+#include <QQueue>
 #include <QWaitCondition>
 
 #include "Fatx/FatxDrive.h"
@@ -29,7 +30,8 @@ signals:
     void currentItemChanged(const QString &path);
     void currentFileProgressChanged(quint64 bytesDone, quint64 bytesTotal);
     void progressChanged(int filesDone, int filesTotal, quint64 bytesDone, quint64 bytesTotal,
-            double bytesPerSecond, qint64 etaSeconds);
+            double bytesPerSecond, double filesPerSecond, qint64 etaSeconds,
+            bool metadataDominated);
     void overwriteRequested(const QString &source, const QString &destination, bool directory);
     void finished(bool cancelled, const QString &error);
 
@@ -52,6 +54,13 @@ private:
     QString fatxDestinationPath(const QString &relativePath) const;
     void emitProgress(quint64 currentFileBytes = 0);
 
+    struct ProgressSample
+    {
+        qint64 elapsedMs;
+        quint64 bytesDone;
+        int filesDone;
+    };
+
     VelocityTransferDirection direction;
     FatxDrive *drive;
     QString localRoot;
@@ -73,6 +82,7 @@ private:
     quint64 currentFileSize = 0;
     int totalFiles = 0;
     int completedFiles = 0;
+    QQueue<ProgressSample> progressSamples;
 };
 
 #endif // TRANSFERWORKER_H

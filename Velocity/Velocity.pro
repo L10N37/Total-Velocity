@@ -15,8 +15,9 @@ CONFIG += c++20
 win32:UI_DIR = ../Velocity
 
 # application version
-VERSION = 0.2.1.0
+VERSION = 0.3.0.0
 DEFINES += VERSION=\\\"$$VERSION\\\"
+DEFINES += APP_VERSION=\\\"0.3.0-alpha\\\"
 
 # linking against botan (and adding to include path)
 win32 {
@@ -101,6 +102,9 @@ SOURCES += main.cpp \
     dragdroptreewidget.cpp \
     flashdriveconfigdatadialog.cpp \
     fatxformatdialog.cpp \
+    commanderitemdelegate.cpp \
+    thememanager.cpp \
+    updatemanager.cpp \
     transferworker.cpp \
     transferqueuedialog.cpp \
     windowselevation.cpp
@@ -156,6 +160,9 @@ HEADERS  += mainwindow.h \
     dragdroptreewidget.h \
     flashdriveconfigdatadialog.h \
     fatxformatdialog.h \
+    commanderitemdelegate.h \
+    thememanager.h \
+    updatemanager.h \
     transfertypes.h \
     transferworker.h \
     transferqueuedialog.h \
@@ -203,3 +210,6 @@ FORMS    += mainwindow.ui \
 
 RESOURCES += \
     Resources.qrc
+
+DISTFILES += \
+    total-velocity.manifest

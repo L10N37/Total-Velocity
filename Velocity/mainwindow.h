@@ -55,6 +55,9 @@
 #include "Disc/Svod.h"
 #include "IO/DeviceIO.h"
 
+class QMdiSubWindow;
+class UpdateManager;
+
 using namespace std;
 
 Q_DECLARE_METATYPE( StfsPackage* )
@@ -82,6 +85,7 @@ public:
     ~MainWindow();
 
 protected:
+    void closeEvent(QCloseEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event);
     void dropEvent(QDropEvent *event);
     void dragLeaveEvent(QDragLeaveEvent *);
@@ -121,8 +125,6 @@ private slots:
 
     void on_actionFATX_File_Path_triggered();
 
-    void versionReplyFinished(QNetworkReply *aReply);
-
     void pluginVersionReplyFinished(QNetworkReply *aReply);
 
     void on_actionProfile_Cleaner_triggered();
@@ -138,11 +140,14 @@ private slots:
 private:
     Ui::MainWindow *ui;
     QSettings *settings;
-    QNetworkAccessManager *manager, *pluginManager;
+    QNetworkAccessManager *pluginManager;
     QList<QAction*> gpdActions, gameActions;
-    bool firstUpdateCheck;
+    DeviceViewer *storageManager = nullptr;
+    QMdiSubWindow *storageSubWindow = nullptr;
+    UpdateManager *updateManager = nullptr;
 
     void LoadFiles(QList<QUrl> &filePaths);
+    void setupAppearanceMenu();
 };
 
 #endif // MAINWINDOW_H

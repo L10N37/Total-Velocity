@@ -32,7 +32,7 @@ From PowerShell in the source root:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build_windows.ps1
 ```
 
-This bypass applies only to the new PowerShell process. Administrator rights and `sudo` are not required for compiling.
+This bypass applies only to the new PowerShell process. Administrator rights and `sudo` are not required for compiling. The completed Windows application itself always requests UAC elevation because it enumerates and writes physical FATX disks.
 
 The script performs a clean release build by default, runs `windeployqt`, scans the executable and plugins with `objdump`, and copies the required MSYS2/MinGW runtime DLLs. The deployable application is written to:
 
@@ -56,14 +56,14 @@ After the release build launches successfully from its output directory:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\package-release.ps1
 ```
 
-This creates `Total-Velocity-v0.2.1-alpha-windows-x64.zip` at the repository root. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
+This creates `Total-Velocity-v0.3.0-alpha-windows-x64.zip` at the repository root, prints its SHA-256 hash, and refuses to package while Total Velocity is running. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
 
 ## Hardware test order
 
-Total Velocity 0.2.1 Alpha includes an erase-and-format workflow for eligible disposable Xbox 360 RGH/JTAG disks. Follow [FORMATTER.md](FORMATTER.md) before using it. Continue using FATXplorer for valuable drives, Original Xbox disks, XL layouts larger than 2 TB, signed retail-drive work, and recovery.
+Total Velocity includes an erase-and-format workflow for eligible disposable Xbox 360 RGH/JTAG disks. Follow [FORMATTER.md](FORMATTER.md) before using it. Continue using FATXplorer for valuable drives, Original Xbox disks, XL layouts larger than 2 TB, signed retail-drive work, and recovery.
 
 1. Connect a backed-up or disposable FATXplorer-formatted Xbox 360 drive.
-2. Open **Device Viewer**. The app requests UAC elevation when no FATX device is accessible to the non-elevated process.
+2. Launch Total Velocity normally. Windows must request UAC elevation before the application opens, and the FATX device must be available during the first scan.
 3. Confirm the expected physical device, partitions, capacity, and free space before writing anything.
 4. Open `Drive:\Content\`. This is Hdd1. Do not put `launch.ini` in `System Partition`; that partition is HddX.
 5. Change the editable Xbox drive name, apply it, refresh the device, and confirm the new name persists.
@@ -74,9 +74,10 @@ Total Velocity 0.2.1 Alpha includes an erase-and-format workflow for eligible di
    - several ordinary files.
 7. Copy PC → Content using the button, F5, and drag/drop in separate runs.
 8. Modify one source file and copy the tree again to exercise Replace, Replace All, Skip, and Skip All.
-9. Exercise Pause and Cancel. Cancel intentionally finishes the current file before stopping.
-10. Copy the completed test tree FATX → a new empty PC directory.
-11. Compare relative paths and SHA-256 hashes. Set both variables to the directories that directly contain the same test-tree contents:
+9. During a dense small-file run, confirm the display changes to files-per-second/FATX-entry activity and suppresses a misleading payload-only ETA. During a larger file, confirm rolling byte speed and ETA return.
+10. Exercise Pause and Cancel. Cancel intentionally finishes the current file before stopping.
+11. Copy the completed test tree FATX → a new empty PC directory.
+12. Compare relative paths and SHA-256 hashes. Set both variables to the directories that directly contain the same test-tree contents:
 
     ```powershell
     $sourceRoot = (Resolve-Path .\source-test).Path
@@ -100,18 +101,32 @@ Total Velocity 0.2.1 Alpha includes an erase-and-format workflow for eligible di
 
     No output means the file paths and hashes match. Confirm empty directories separately because they have no file hash.
 
-12. Reopen the drive with FATXplorer and confirm the filesystem is healthy.
-13. Only then test the intended full data set.
-14. After a large transfer, extract a representative sample back to PC and hash-compare it.
+13. Reopen the drive with FATXplorer and confirm the filesystem is healthy.
+14. Only then test the intended full data set.
+15. After a large transfer, extract a representative sample back to PC and hash-compare it.
 
-The 0.2.1 Alpha hardware run sustained write throughput through dense small-file portions of the transfer. The former allocation path had reduced observed speed by roughly half in those sections. Future allocator changes should repeat this workload as a performance regression test as well as completing the integrity checks above.
+The 0.2.1 Alpha hardware run sustained write throughput through dense small-file portions of the transfer. The former allocation path had reduced observed speed by roughly half in those sections. Future allocator changes should repeat this workload as a performance regression test as well as completing the integrity checks above. The 0.3.0 telemetry changes do not alter the FATX write path; they use a bounded rolling sample to distinguish payload throughput from per-file metadata work.
+
+## Update-check and auto-install test
+
+The first release containing the updater must be installed manually. After `v0.3.0-alpha` and its Windows x64 ZIP have been published:
+
+1. Confirm **Help → Check for Updates** reports no newer release from an ordinary 0.3.0-alpha build.
+2. Confirm the GitHub release asset exposes an exact size and SHA-256 digest. Total Velocity deliberately refuses to auto-install an asset without both.
+3. In a disposable local test build only, temporarily set `APP_VERSION` in `Velocity/Velocity.pro` to an older value, rebuild, and launch normally. Never commit that temporary version change.
+4. Check for updates again. Confirm the dialog identifies `v0.3.0-alpha`, offers **Download and Install**, and also retains **Download ZIP**, **View Release**, and **Later**.
+5. Select **Download and Install**. Confirm the ZIP downloads, passes size and SHA-256 verification, the app closes, the elevated updater replaces the portable application files, and the packaged 0.3.0-alpha build restarts.
+6. Check again and confirm the restarted build reports 0.3.0-alpha as current.
+7. Restore `APP_VERSION` to `0.3.0-alpha` and verify the source diff before committing anything further.
+
+Automatic checks run at most once per 24 hours and remain silent on network failure. A manual check always bypasses that interval and reports errors to the user.
 
 ## Important current boundaries
 
-- Total Velocity 0.2.1 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
+- Total Velocity 0.3.0 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
 - FATX files must be smaller than 4 GiB; transfer preflight rejects larger files before copying begins.
 - FATX filename rules and the 42-character component limit are checked before PC → FATX transfer.
 - Copy transfers are threaded. Device backup/restore and large recursive deletion still use legacy synchronous backend paths.
 - Cancel is file-boundary-safe, not an unsafe mid-sector abort.
-- A permanent normal-user GUI plus privileged raw-disk helper is a later security milestone. This build uses automatic UAC relaunch.
+- A permanent normal-user GUI plus privileged raw-disk helper is a later security milestone. This build always runs elevated through its Windows application manifest.
 - The formatter is Windows-only and limited to eligible Xbox 360 RGH/JTAG disks with 512-byte logical sectors up to 2 TB. It can erase RAW, disposable MBR/GPT and existing XTAF layouts, blocks detected boot/system disks, and does not produce a signed retail security sector.

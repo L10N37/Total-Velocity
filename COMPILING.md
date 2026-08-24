@@ -42,4 +42,4 @@ Do not mix official Qt-online-installer binaries, MSYS2 Qt DLLs, another MinGW r
 
 ## macOS and Linux
 
-The original qmake/Makefile paths remain in the source tree, and XboxInternals retains non-Windows code paths. They are not release-validated for Total Velocity 0.2.1 Alpha. Physical-disk formatting is currently compiled as a Windows-only feature.
+The original qmake/Makefile paths remain in the source tree, and XboxInternals retains non-Windows code paths. They are not release-validated for Total Velocity 0.3.0 Alpha. Physical-disk formatting is currently compiled as a Windows-only feature.

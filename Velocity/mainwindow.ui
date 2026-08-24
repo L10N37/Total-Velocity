@@ -17,7 +17,7 @@
    </sizepolicy>
   </property>
   <property name="windowTitle">
-   <string>Velocity - Xbox 360 File Manager</string>
+   <string>Total Velocity Storage Manager</string>
   </property>
   <property name="windowIcon">
    <iconset resource="Resources.qrc">
@@ -350,7 +350,7 @@
   </action>
   <action name="actionDevice_Viewer">
    <property name="text">
-    <string>Raw Device Viewer</string>
+    <string>Storage Manager</string>
    </property>
   </action>
  </widget>

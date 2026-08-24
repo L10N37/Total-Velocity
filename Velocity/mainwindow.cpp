@@ -1,9 +1,23 @@
 #include "mainwindow.h"
 
+#include "thememanager.h"
+#include "transferqueuedialog.h"
+#include "updatemanager.h"
+
+#include <QActionGroup>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QMenu>
+#include <QMdiSubWindow>
+#include <QTimer>
+
 MainWindow::MainWindow(QList<QUrl> arguments, QWidget *parent) : QMainWindow(parent),
     ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    setWindowTitle("Total Velocity Storage Manager");
+    resize(1500, 850);
+    setMinimumSize(1100, 650);
 
     settings = new QSettings("Exetelek", "Velocity");
     if (!settings->contains("PackageDropAction"))
@@ -18,6 +32,7 @@ MainWindow::MainWindow(QList<QUrl> arguments, QWidget *parent) : QMainWindow(par
     setCentralWidget(ui->mdiArea);
     ui->mdiArea->setAcceptDrops(false);
     setAcceptDrops(true);
+    setupAppearanceMenu();
 
     ui->statusBar->showMessage("Welcome to Total Velocity!", 10000);
 
@@ -28,13 +43,12 @@ MainWindow::MainWindow(QList<QUrl> arguments, QWidget *parent) : QMainWindow(par
     connect(pluginManager, SIGNAL(finished(QNetworkReply*)), this,
             SLOT(pluginVersionReplyFinished(QNetworkReply*)));
 
-    firstUpdateCheck = true;
-
-    manager = new QNetworkAccessManager(this);
-    connect(manager, SIGNAL(finished(QNetworkReply*)), this,
-            SLOT(versionReplyFinished(QNetworkReply*)));
+    updateManager = new UpdateManager(this, this);
 
     LoadFiles(arguments);
+    if (arguments.isEmpty())
+        on_actionDevice_Viewer_triggered();
+    updateManager->scheduleAutomaticCheck();
 }
 
 void MainWindow::LoadPlugin(QString filename, bool addToMenu, StfsPackage *package)
@@ -230,11 +244,50 @@ void MainWindow::on_actionDonate_triggered()
 
 void MainWindow::on_actionDevice_Viewer_triggered()
 {
-    DeviceViewer *viewer = new DeviceViewer(ui->statusBar, gpdActions, gameActions, this);
-    viewer->setAttribute(Qt::WA_DeleteOnClose);
-    QtHelpers::AddSubWindow(ui->mdiArea, viewer);
-    viewer->show();
-    viewer->LoadDrives();
+    if (storageManager && storageSubWindow)
+    {
+        storageSubWindow->showMaximized();
+        ui->mdiArea->setActiveSubWindow(storageSubWindow);
+        storageManager->setFocus();
+        return;
+    }
+
+    storageManager = new DeviceViewer(ui->statusBar, gpdActions, gameActions, this);
+    storageManager->setAttribute(Qt::WA_DeleteOnClose);
+    storageSubWindow = ui->mdiArea->addSubWindow(storageManager, Qt::FramelessWindowHint);
+    storageSubWindow->setAttribute(Qt::WA_DeleteOnClose);
+    connect(storageManager, &QObject::destroyed, this, [this]() {
+        storageManager = nullptr;
+        storageSubWindow = nullptr;
+    });
+    storageManager->show();
+    storageSubWindow->showMaximized();
+    ui->mdiArea->setActiveSubWindow(storageSubWindow);
+    storageManager->LoadDrives();
+}
+
+void MainWindow::setupAppearanceMenu()
+{
+    QMenu *appearance = ui->menuSettings->addMenu("Appearance");
+    auto *group = new QActionGroup(this);
+    group->setExclusive(true);
+    const ThemeManager::Theme selected = ThemeManager::storedTheme();
+
+    const QList<QPair<QString, ThemeManager::Theme>> themes = {
+        { "Use System Theme", ThemeManager::Theme::System },
+        { "Light", ThemeManager::Theme::Light },
+        { "Dark", ThemeManager::Theme::Dark }
+    };
+    for (const auto &theme : themes)
+    {
+        QAction *action = appearance->addAction(theme.first);
+        action->setCheckable(true);
+        action->setChecked(theme.second == selected);
+        group->addAction(action);
+        connect(action, &QAction::triggered, this, [theme]() {
+            ThemeManager::setTheme(*qApp, theme.second);
+        });
+    }
 }
 
 void MainWindow::on_actionView_Wiki_triggered()
@@ -332,6 +385,34 @@ MainWindow::~MainWindow()
         delete subWindows.at(i);
     }
     delete ui;
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    const QList<TransferQueueDialog*> transfers = findChildren<TransferQueueDialog*>();
+    for (TransferQueueDialog *transfer : transfers)
+    {
+        if (!transfer->isTransferRunning())
+            continue;
+
+        transfer->show();
+        transfer->raise();
+        transfer->activateWindow();
+        QMessageBox::information(transfer, "Transfer still running",
+                "Total Velocity cannot close during an active FATX transfer. "
+                "Use Cancel to stop safely after the current file, or let the transfer finish.");
+        event->ignore();
+        return;
+    }
+
+    QMainWindow::closeEvent(event);
+    if (event->isAccepted())
+    {
+        // Some legacy Velocity tools create top-level dialogs. Closing the main
+        // window is an explicit request to end the whole application, even if a
+        // hidden legacy window would otherwise keep QApplication alive.
+        QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+    }
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event)
@@ -739,47 +820,6 @@ void MainWindow::on_actionFATX_File_Path_triggered()
     }
 }
 
-void MainWindow::versionReplyFinished(QNetworkReply *aReply)
-{
-    QString jsonStr(aReply->readAll());
-
-    bool ok, ok1;
-    QVariantMap result = QtJson::Json::parse(jsonStr, ok).toMap();
-
-    if (!ok)
-        return;
-
-    QString version = result["version"].toString();
-    QString downloadPage = result["dl_page"].toString();
-
-    bool hasMessage = result.contains("message");
-    QString message = "<br><br>";
-    if (hasMessage)
-        message += result["message"].toString();
-
-    int versionNum = version.replace('.', "").toInt(&ok);
-    int currentVerisonNum = QString(VERSION).replace('.', "").toInt(&ok1);
-
-    if (!ok || !ok1)
-        return;
-
-    if (versionNum > currentVerisonNum)
-    {
-        QMessageBox::StandardButton selection = (QMessageBox::StandardButton)QMessageBox::question(this,
-                "Version " + version, "Version " + version +
-                " of Velocity is available for download. Your current version is " + VERSION +
-                ". Would you like to be brought to the download page?" + (hasMessage ? message : ""),
-                QMessageBox::Yes, QMessageBox::No);
-        if (selection == QMessageBox::Yes)
-            QDesktopServices::openUrl(QUrl(downloadPage));
-    }
-    else if (!firstUpdateCheck)
-        QMessageBox::information(this, "Already Up-to-Date",
-                "This version of Velocity is already the latest.");
-
-    firstUpdateCheck = false;
-}
-
 void MainWindow::pluginVersionReplyFinished(QNetworkReply *aReply)
 {
     if (!sender()->property("name").isValid() || !sender()->property("version").isValid())
@@ -818,7 +858,7 @@ void MainWindow::on_actionProfile_Cleaner_triggered()
 
 void MainWindow::on_actionCheck_For_Updates_triggered()
 {
-    QDesktopServices::openUrl(QUrl("https://github.com/L10N37/Total-Velocity/releases"));
+    updateManager->checkForUpdates(true);
 }
 
 void MainWindow::on_actionSVOD_System_triggered()

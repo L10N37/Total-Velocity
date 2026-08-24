@@ -4,11 +4,25 @@
 
 ![Total Velocity dual-pane storage manager](images/screenshot1.png)
 
-Current release: **0.2.1-alpha**
+Current release: **0.3.0-alpha**
 
 Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
 
-## New in 0.2.1-alpha
+## New in 0.3.0-alpha
+
+- Commander-style flat directory panes. Double-click a directory to enter it instead of expanding a recursive tree.
+- Persistent mark-based transfers: right-click an item to toggle its red transfer mark, use Space/Insert from the keyboard, or retain standard Ctrl/Shift selection when preferred.
+- System, Light and Dark appearance modes under **Settings → Appearance**.
+- The storage manager opens maximized as the main workspace while the original Velocity tools remain available from the menus.
+- Rolling transfer telemetry with bytes per second and files per second.
+- Small-file workloads now report FATX-entry activity instead of misleading near-zero speeds and multi-hour ETAs.
+- Built-in GitHub release checks at startup and through **Help → Check for Updates**.
+- Optional Windows auto-install for matching release ZIPs whose exact size and SHA-256 digest are published by GitHub; unverified assets remain download-only.
+- The Windows executable now always requests Administrator access before its first physical-drive scan. Updated builds are also relaunched elevated.
+
+The transfer telemetry is observational only. FATX allocation, write, flush and file-boundary-safe cancellation behaviour are unchanged.
+
+## Formatter and allocator work from 0.2.1-alpha
 
 - Guarded Windows erase-and-format workflow for eligible Xbox 360 RGH/JTAG disks.
 - Accepts completely RAW disks, disposable MBR/GPT disks, and existing or partial XTAF layouts.
@@ -38,7 +52,7 @@ The formatter was hardware-tested on a completely RAW 1 TB WDC SATA SSD through 
 - Pause and file-boundary-safe Cancel.
 - Replace, Replace All, Skip, Skip All and Cancel conflict handling.
 - Empty-directory and zero-byte-file support.
-- Automatic Windows UAC relaunch when raw physical-disk access is unavailable.
+- Administrator-elevated Windows raw-disk access.
 - Protection against copying `launch.ini` to System Partition/HddX.
 - Compact FATX free-cluster tracking suitable for large drives.
 - Correct cluster release when files are deleted or truncated.
@@ -57,7 +71,7 @@ This release modernizes storage management without replacing the existing parser
 - `launch.ini` belongs at `Drive:\Content\` (Hdd1), not `System Partition` (HddX).
 - Formatting permanently erases the selected physical disk. Verify its model, serial, capacity and disk number before confirming.
 - The formatter is restricted to Xbox 360 RGH/JTAG use, 512-byte logical sectors and the standard layout up to 2 TB. It does not create a Microsoft-signed security sector and cannot turn an arbitrary disk into a retail-console drive.
-- Total Velocity 0.2.1 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
+- Total Velocity 0.3.0 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
 - Successfully tested with a FATXplorer-formatted 2 TB internal SSD using a complete 43,615-file / approximately 135.9 GB transfer.
 - The new two-volume formatter was tested on a completely RAW 1 TB physical SSD.
 - Xbox 360 XL drives larger than 2 TB remain experimental and unverified.
@@ -73,10 +87,10 @@ See [VELOCITY_STORAGE_MANAGER.md](VELOCITY_STORAGE_MANAGER.md) for implementatio
 
 - Application: **Total Velocity**
 - Repository: **Total-Velocity**
-- Version: **0.2.1-alpha**
-- Git tag: **v0.2.1-alpha**
-- Release title: **Total Velocity 0.2.1 Alpha**
-- Windows package: **Total-Velocity-v0.2.1-alpha-windows-x64.zip**
+- Version: **0.3.0-alpha**
+- Git tag: **v0.3.0-alpha**
+- Release title: **Total Velocity 0.3.0 Alpha**
+- Windows package: **Total-Velocity-v0.3.0-alpha-windows-x64.zip**
 
 ---
 

@@ -6,6 +6,7 @@
 namespace WindowsElevation
 {
 bool isElevated();
+bool startElevated(const QString &program, const QStringList &arguments = QStringList());
 bool relaunchElevated(const QStringList &arguments = QStringList());
 }
 

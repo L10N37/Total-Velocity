@@ -2,7 +2,10 @@
 #define DEVICEVIEWER_H
 
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QList>
+#include <QPoint>
+#include <QSet>
 #include <QStringList>
 
 #include "Fatx/FatxDrive.h"
@@ -50,7 +53,15 @@ private:
     enum ItemRole
     {
         EntryRole = Qt::UserRole,
-        DirectoryRole = Qt::UserRole + 1
+        DirectoryRole = Qt::UserRole + 1,
+        PathRole = Qt::UserRole + 2
+    };
+
+    enum class RightClickPane
+    {
+        None,
+        Local,
+        Fatx
     };
 
     void buildUi();
@@ -73,6 +84,18 @@ private:
     QStringList selectedLocalPaths() const;
     void updateNavigationButtons();
     void updateSpaceLabel(Partition *partition);
+    void setActivePane(ActivePane pane);
+
+    QString localPathForIndex(const QModelIndex &index) const;
+    QString fatxPathForIndex(const QModelIndex &index) const;
+    void toggleLocalMark(const QModelIndex &index);
+    void toggleFatxMark(const QModelIndex &index);
+    void toggleCurrentMark();
+    void markAllVisible();
+    void clearActiveMarks();
+    void updateMarkStatus();
+    void refreshMarkPainting();
+    void syncLocalSelectionToMarks();
 
     void collectLocalPath(const QString &path, const QString &relativePath,
             QList<VelocityTransferItem> &items) const;
@@ -123,6 +146,8 @@ private:
     QPushButton *restoreButton = nullptr;
     QPushButton *formatDriveButton = nullptr;
     QLabel *spaceLabel = nullptr;
+    QLabel *localMarkLabel = nullptr;
+    QLabel *fatxMarkLabel = nullptr;
 
     std::vector<FatxDrive*> loadedDrives;
     FatxDrive *currentDrive = nullptr;
@@ -133,6 +158,10 @@ private:
     QStringList fatxHistory;
     int fatxHistoryIndex = -1;
     ActivePane activePane = ActivePane::Local;
+    QSet<QString> localMarks;
+    QSet<QString> fatxMarks;
+    RightClickPane rightClickPane = RightClickPane::None;
+    QElapsedTimer rightClickTimer;
     bool changingDevice = false;
     bool elevationAttempted = false;
 
