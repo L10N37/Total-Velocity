@@ -1,6 +1,6 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')]
-    [string]$Version = "0.3.1-alpha"
+    [string]$Version = "0.3.2-alpha"
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,8 +17,10 @@ if (Get-Process -Name "Total-Velocity" -ErrorAction SilentlyContinue) {
     throw "Total Velocity is still running. Close it before packaging the release."
 }
 
+# A single enclosing directory makes 0.3.0/0.3.1 resolve the actual
+# executable directory before calculating relative paths (8.3 TEMP aliases).
 Compress-Archive `
-    -Path (Join-Path $releaseDirectory "*") `
+    -LiteralPath $releaseDirectory `
     -DestinationPath $archive `
     -Force
 
