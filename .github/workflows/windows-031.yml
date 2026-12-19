@@ -1,0 +1,45 @@
+name: Build and publish Total Velocity 0.3.1 alpha
+on:
+  push:
+    branches: [fix/windows-reopen]
+    paths: ['.github/workflows/windows-031.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 34df00ffc3bb8631344e72789de355616081ce67
+      - name: Install UCRT64 toolchain
+        shell: pwsh
+        run: |
+          $env:MSYSTEM = 'UCRT64'
+          $bash = 'C:\msys64\usr\bin\bash.exe'
+          & $bash -lc 'pacman -Syu --noconfirm'
+          & $bash -lc 'pacman -Syu --noconfirm'
+          if ($LASTEXITCODE) { throw 'MSYS2 upgrade failed' }
+          & $bash -lc 'pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-libbotan'
+      - name: Build and package
+        shell: pwsh
+        run: |
+          .\build_windows.ps1 -Jobs 4
+          .\package-release.ps1
+          Expand-Archive .\Total-Velocity-v0.3.1-alpha-windows-x64.zip verify
+          foreach ($file in 'Total-Velocity.exe','XboxInternals.dll','Qt6Core.dll','platforms\qwindows.dll') {
+            if (!(Test-Path "verify\$file")) { throw "Missing $file" }
+          }
+      - name: Publish verified Windows archive
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = 'Total-Velocity-v0.3.1-alpha-windows-x64.zip'
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          gh release create v0.3.1-alpha $zip --target 34df00ffc3bb8631344e72789de355616081ce67 --prerelease --title 'Total Velocity 0.3.1 Alpha' --notes "Windows now opens before physical disk detection. Click Reload Devices to scan. Failed probes report the disk number and allow remaining disks to load. Repeated workspace launches are guarded. Manual scans may still wait for a Windows device timeout. SHA-256 $sha"
+          if ($LASTEXITCODE) { throw 'Publish failed' }
+          $asset = gh release view v0.3.1-alpha --json assets --jq '.assets[0]' | ConvertFrom-Json
+          if ($asset.name -ne $zip -or $asset.digest -ne "sha256:$sha" -or $asset.size -ne (Get-Item $zip).Length) { throw 'Asset mismatch' }
