@@ -30,12 +30,16 @@ public:
     UINT64 GetPosition();
 
     UINT64 Length();
+#ifdef _WIN32
+    UINT64 LengthForDetection();
+#endif
 
     void Close();
 
     void Flush();
 
 private:
+    UINT64 queryLength(bool detecting);
     void loadDevice(std::wstring devicePath);
 
     UINT64 realPosition();
