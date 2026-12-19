@@ -1,7 +1,7 @@
-name: Build and publish Total Velocity 0.3.1 alpha
+name: Build and publish Total Velocity 0.3.2 alpha
 on:
   push:
-    branches: [fix/windows-reopen]
+    branches: [master]
     paths: ['.github/workflows/windows-031.yml']
 permissions:
   contents: write
@@ -10,10 +10,10 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: 34df00ffc3bb8631344e72789de355616081ce67
+          fetch-depth: 0
       - name: Install UCRT64 toolchain
         shell: pwsh
         run: |
@@ -28,18 +28,29 @@ jobs:
         run: |
           .\build_windows.ps1 -Jobs 4
           .\package-release.ps1
-          Expand-Archive .\Total-Velocity-v0.3.1-alpha-windows-x64.zip verify
+          Expand-Archive .\Total-Velocity-v0.3.2-alpha-windows-x64.zip verify
           foreach ($file in 'Total-Velocity.exe','XboxInternals.dll','Qt6Core.dll','platforms\qwindows.dll') {
-            if (!(Test-Path "verify\$file")) { throw "Missing $file" }
+            if (!(Test-Path "verify\release\$file")) { throw "Missing $file" }
           }
-      - name: Publish verified Windows archive
+      - name: Test in-place update with both installers
+        shell: powershell
+        run: .\tests\windows-update.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Total-Velocity-v0.3.2-alpha-windows-x64
+          path: Total-Velocity-v0.3.2-alpha-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+      - name: Publish replacement Windows archive
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $zip = 'Total-Velocity-v0.3.1-alpha-windows-x64.zip'
+          $zip = 'Total-Velocity-v0.3.2-alpha-windows-x64.zip'
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          gh release create v0.3.1-alpha $zip --target 34df00ffc3bb8631344e72789de355616081ce67 --prerelease --title 'Total Velocity 0.3.1 Alpha' --notes "Windows now opens before physical disk detection. Click Reload Devices to scan. Failed probes report the disk number and allow remaining disks to load. Repeated workspace launches are guarded. Manual scans may still wait for a Windows device timeout. SHA-256 $sha"
+          if ((gh api repos/L10N37/Total-Velocity/commits/master --jq .sha) -ne $env:GITHUB_SHA) { throw 'Release head changed' }
+          gh release create v0.3.2-alpha $zip --target master --prerelease --title 'Total Velocity 0.3.2 Alpha' --notes "Replaces 0.3.1-alpha. Use Help > Check for Updates from your original application folder. Corrects nested update directories on Windows. New updater verifies copied files before relaunch and attempts rollback if installation fails. For manual installation, copy the contents of the release folder into your application directory. SHA-256 $sha"
           if ($LASTEXITCODE) { throw 'Publish failed' }
-          $asset = gh release view v0.3.1-alpha --json assets --jq '.assets[0]' | ConvertFrom-Json
+          $asset = gh release view v0.3.2-alpha --json assets --jq '.assets[0]' | ConvertFrom-Json
           if ($asset.name -ne $zip -or $asset.digest -ne "sha256:$sha" -or $asset.size -ne (Get-Item $zip).Length) { throw 'Asset mismatch' }
+          gh release edit v0.3.1-alpha --title 'Total Velocity 0.3.1 Alpha (superseded)' --notes 'Replaced by [0.3.2-alpha](https://github.com/L10N37/Total-Velocity/releases/tag/v0.3.2-alpha) to fix Windows updates landing in a nested folder. Use the newer release.'
