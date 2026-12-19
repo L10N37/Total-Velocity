@@ -56,14 +56,14 @@ After the release build launches successfully from its output directory:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\package-release.ps1
 ```
 
-This creates `Total-Velocity-v0.3.0-alpha-windows-x64.zip` at the repository root, prints its SHA-256 hash, and refuses to package while Total Velocity is running. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
+This creates `Total-Velocity-v0.3.1-alpha-windows-x64.zip` at the repository root, prints its SHA-256 hash, and refuses to package while Total Velocity is running. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
 
 ## Hardware test order
 
 Total Velocity includes an erase-and-format workflow for eligible disposable Xbox 360 RGH/JTAG disks. Follow [FORMATTER.md](FORMATTER.md) before using it. Continue using FATXplorer for valuable drives, Original Xbox disks, XL layouts larger than 2 TB, signed retail-drive work, and recovery.
 
 1. Connect a backed-up or disposable FATXplorer-formatted Xbox 360 drive.
-2. Launch Total Velocity normally. Windows must request UAC elevation before the application opens, and the FATX device must be available during the first scan.
+2. Launch Total Velocity normally. Windows must request UAC elevation before the application opens, then click **Reload Devices** to start the first scan. Verify the workspace opens before scanning. Close and reopen twice and check that no extra process remains.
 3. Confirm the expected physical device, partitions, capacity, and free space before writing anything.
 4. Open `Drive:\Content\`. This is Hdd1. Do not put `launch.ini` in `System Partition`; that partition is HddX.
 5. Change the editable Xbox drive name, apply it, refresh the device, and confirm the new name persists.
@@ -123,7 +123,7 @@ Automatic checks run at most once per 24 hours and remain silent on network fail
 
 ## Important current boundaries
 
-- Total Velocity 0.3.0 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
+- Total Velocity 0.3.1 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
 - FATX files must be smaller than 4 GiB; transfer preflight rejects larger files before copying begins.
 - FATX filename rules and the 42-character component limit are checked before PC → FATX transfer.
 - Copy transfers are threaded. Device backup/restore and large recursive deletion still use legacy synchronous backend paths.
