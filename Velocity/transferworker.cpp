@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 
 #include <algorithm>
@@ -61,6 +62,7 @@ void TransferWorker::resolveOverwrite(VelocityOverwriteDecision decision)
 
 void TransferWorker::run()
 {
+    QString activePath;
     timer.start();
     emitProgress();
 
@@ -72,6 +74,7 @@ void TransferWorker::run()
             if (cancellationRequested())
                 break;
 
+            activePath = item.relativePath;
             emit currentItemChanged(item.relativePath);
             currentFileSize = item.directory ? 0 : item.size;
             emit currentFileProgressChanged(0, currentFileSize);
@@ -93,11 +96,11 @@ void TransferWorker::run()
     }
     catch (const std::string &error)
     {
-        emit finished(cancellationRequested(), QString::fromStdString(error));
+        emit finished(false, activePath + "\n" + QString::fromStdString(error));
     }
     catch (const std::exception &error)
     {
-        emit finished(cancellationRequested(), QString::fromLocal8Bit(error.what()));
+        emit finished(false, activePath + "\n" + QString::fromLocal8Bit(error.what()));
     }
 }
 
@@ -252,8 +255,26 @@ bool TransferWorker::copyFatxItemToLocal(const VelocityTransferItem &item)
         }
         if (decision == VelocityOverwriteDecision::Skip)
             return false;
-        if (!QFile::remove(destination))
-            throw std::string("Transfer: Could not replace local file: ") + destination.toStdString();
+        // Keep the PC original until the entire file has been extracted.
+        QSaveFile output(destination);
+        output.setDirectWriteFallback(false);
+        if (!output.open(QIODevice::WriteOnly))
+            throw output.errorString().toStdString();
+        FatxIO input = drive->GetFatxIO(item.fatxEntry);
+        const DWORD length = item.fatxEntry->fileSize;
+        QByteArray bytes(1024 * 1024, Qt::Uninitialized);
+        for (DWORD done = 0; done < length; )
+        {
+            const DWORD n = (std::min)(length - done, static_cast<DWORD>(bytes.size()));
+            input.ReadBytes(reinterpret_cast<BYTE*>(bytes.data()), n);
+            if (output.write(bytes.constData(), n) != n)
+                throw output.errorString().toStdString();
+            done += n;
+            backendProgress(this, done, length);
+        }
+        if (!output.commit())
+            throw output.errorString().toStdString();
+        return true;
     }
 
     FatxIO source = drive->GetFatxIO(item.fatxEntry);
