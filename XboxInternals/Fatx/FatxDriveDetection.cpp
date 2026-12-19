@@ -1,4 +1,5 @@
 #include "FatxDriveDetection.h"
+#include <memory>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -18,11 +19,53 @@
 #endif
 #endif
 
-std::vector<FatxDrive*> FatxDriveDetection::GetAllFatxDrives()
+std::vector<FatxDrive*> FatxDriveDetection::GetAllFatxDrives(std::vector<std::string> *warnings)
 {
     std::vector<std::wstring> logicalDrivePaths = getLogicalDrives();
     std::vector<FatxDrive*> drives;
 
+#ifdef _WIN32
+    // Probe one disk at a time. DeviceIO's destructor does not close its handle.
+    for (int index = 0; index < 64; ++index)
+    {
+        const std::wstring path = L"\\\\.\\PHYSICALDRIVE" + std::to_wstring(index);
+        const std::string label = "PhysicalDrive" + std::to_string(index);
+        HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH | FILE_ATTRIBUTE_DEVICE, nullptr);
+        if (handle == INVALID_HANDLE_VALUE)
+        {
+            const DWORD error = GetLastError();
+            if (warnings && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+                warnings->push_back(label + ": open failed (Windows error " + std::to_string(error) + ")");
+            continue;
+        }
+
+        std::unique_ptr<void, decltype(&CloseHandle)> guard(handle, &CloseHandle);
+        try
+        {
+            auto io = std::make_unique<DeviceIO>(handle);
+            if (io->Length() < HddOffsets::Data + FAT_SECTOR_SIZE)
+                continue;
+            io->SetPosition(HddOffsets::Data);
+            if (io->ReadDword() != FATX_MAGIC)
+                continue;
+
+            auto drive = std::make_unique<FatxDrive>(io.get(), FatxHarddrive);
+            // FatxDrive now owns the DeviceIO and closes its handle on destruction.
+            io.release();
+            guard.release();
+            drives.push_back(drive.get());
+            drive.release();
+        }
+        catch (const std::string &error)
+        {
+            if (warnings)
+                warnings->push_back(label + ": " + error);
+        }
+    }
+#else
+    (void)warnings;
     std::vector<DeviceIO*> devices = getPhysicalDisks();
 
     for (size_t i = 0; i < devices.size(); i++)
@@ -39,6 +82,8 @@ std::vector<FatxDrive*> FatxDriveDetection::GetAllFatxDrives()
                 devices.at(i)->Close();
         }
     }
+
+#endif
 
     std::vector<std::string> dataFiles;
     for (size_t i = 0; i < logicalDrivePaths.size(); i++)
@@ -104,29 +149,12 @@ std::vector<FatxDrive*> FatxDriveDetection::GetAllFatxDrives()
     return drives;
 }
 
+#ifndef _WIN32
 std::vector<DeviceIO*> FatxDriveDetection::getPhysicalDisks()
 {
     std::vector<DeviceIO*> physicalDiskPaths;
     std::wstringstream ss;
 
-#ifdef _WIN32
-    for (int i = 0; i < 64; i++)
-    {
-        ss << L"\\\\.\\PHYSICALDRIVE" << i;
-
-        HANDLE drive = CreateFile(ss.str().c_str(), GENERIC_READ|GENERIC_WRITE,
-                FILE_SHARE_READ|FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-        if (drive != INVALID_HANDLE_VALUE)
-        {
-            CloseHandle(drive);
-
-            DeviceIO *io = new DeviceIO(ss.str());
-            physicalDiskPaths.push_back(io);
-        }
-
-        ss.str(std::wstring());
-    }
-#else
     DIR *dir = NULL;
     dirent *ent = NULL;
     dir = opendir("/dev/");
@@ -167,10 +195,9 @@ std::vector<DeviceIO*> FatxDriveDetection::getPhysicalDisks()
         closedir(dir);
     if (ent)
         delete ent;
-#endif
-
     return physicalDiskPaths;
 }
+#endif
 
 std::vector<std::wstring> FatxDriveDetection::getLogicalDrives()
 {
