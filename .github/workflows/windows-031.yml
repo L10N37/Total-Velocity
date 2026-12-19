@@ -1,4 +1,4 @@
-name: Build and publish Total Velocity 0.3.2 alpha
+name: Build and publish Total Velocity 0.3.3 alpha
 on:
   push:
     branches: [master]
@@ -28,17 +28,27 @@ jobs:
         run: |
           .\build_windows.ps1 -Jobs 4
           .\package-release.ps1
-          Expand-Archive .\Total-Velocity-v0.3.2-alpha-windows-x64.zip verify
+          Expand-Archive .\Total-Velocity-v0.3.3-alpha-windows-x64.zip verify
           foreach ($file in 'Total-Velocity.exe','XboxInternals.dll','Qt6Core.dll','platforms\qwindows.dll') {
             if (!(Test-Path "verify\release\$file")) { throw "Missing $file" }
           }
+      - name: Exercise FATX overwrites on disposable disk images
+        shell: pwsh
+        run: |
+          $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+          g++ -std=c++20 -O2 -I./XboxInternals -IC:/msys64/ucrt64/include/qt6 -IC:/msys64/ucrt64/include/botan-3 tests/fatx-overwrite.cpp -L./XboxInternals/build/XboxInternals-Win/release -lXboxInternals -o verify/release/check-overwrite.exe
+          if ($LASTEXITCODE) { throw "Regression harness compilation failed" }
+          Push-Location verify/release
+          .\check-overwrite.exe
+          if ($LASTEXITCODE) { throw "Disk image checks failed" }
+          Pop-Location
       - name: Test in-place update with both installers
         shell: powershell
         run: .\tests\windows-update.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Total-Velocity-v0.3.2-alpha-windows-x64
-          path: Total-Velocity-v0.3.2-alpha-windows-x64.zip
+          name: Total-Velocity-v0.3.3-alpha-windows-x64
+          path: Total-Velocity-v0.3.3-alpha-windows-x64.zip
           if-no-files-found: error
           compression-level: 0
       - name: Publish replacement Windows archive
@@ -46,11 +56,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $zip = 'Total-Velocity-v0.3.2-alpha-windows-x64.zip'
+          $zip = 'Total-Velocity-v0.3.3-alpha-windows-x64.zip'
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ((gh api repos/L10N37/Total-Velocity/commits/master --jq .sha) -ne $env:GITHUB_SHA) { throw 'Release head changed' }
-          gh release create v0.3.2-alpha $zip --target master --prerelease --title 'Total Velocity 0.3.2 Alpha' --notes "Replaces 0.3.1-alpha. Use Help > Check for Updates from your original application folder. Corrects nested update directories on Windows. New updater verifies copied files before relaunch and attempts rollback if installation fails. For manual installation, copy the contents of the release folder into your application directory. SHA-256 $sha"
+          gh release create v0.3.3-alpha $zip --target master --prerelease --title 'Total Velocity 0.3.3 Alpha' --notes "FATX overwrites now stage and verify a new cluster chain before replacing the directory entry. Allow space for one replacement file. Existing PC files are saved through a temporary file. Includes removable reader detection and better error reporting. Back up saves before updating. This release cannot restore previously deleted data. SHA-256 $sha"
           if ($LASTEXITCODE) { throw 'Publish failed' }
-          $asset = gh release view v0.3.2-alpha --json assets --jq '.assets[0]' | ConvertFrom-Json
+          $asset = gh release view v0.3.3-alpha --json assets --jq '.assets[0]' | ConvertFrom-Json
           if ($asset.name -ne $zip -or $asset.digest -ne "sha256:$sha" -or $asset.size -ne (Get-Item $zip).Length) { throw 'Asset mismatch' }
-          gh release edit v0.3.1-alpha --title 'Total Velocity 0.3.1 Alpha (superseded)' --notes 'Replaced by [0.3.2-alpha](https://github.com/L10N37/Total-Velocity/releases/tag/v0.3.2-alpha) to fix Windows updates landing in a nested folder. Use the newer release.'
