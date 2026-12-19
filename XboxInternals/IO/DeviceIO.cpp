@@ -306,6 +306,7 @@ UINT64 DeviceIO::Length()
             NULL))
         return static_cast<UINT64>(lengthInformation.Length.QuadPart);
 
+    const DWORD lengthError = GetLastError();
     DISK_GEOMETRY geometry;
 
     memset(&geometry, 0, sizeof(DISK_GEOMETRY));
@@ -318,7 +319,11 @@ UINT64 DeviceIO::Length()
         sizeof(DISK_GEOMETRY),			// Output buffer size
         &bytesReturned,					// Number of bytes returned
         NULL))							// Not used
-        throw std::string("DeviceIO: Could not determine the device length.\n");
+    {
+        const DWORD geometryError = GetLastError();
+        throw std::string("DeviceIO: Could not determine the device length. Windows errors: length ")
+                + std::to_string(lengthError) + ", geometry " + std::to_string(geometryError);
+    }
 
     UINT64 cylinders = (UINT64)((UINT64)geometry.Cylinders.HighPart << 32) |
             geometry.Cylinders.LowPart; // Convert the BIG_INTEGER to UINT64
