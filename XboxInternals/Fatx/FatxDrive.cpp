@@ -329,6 +329,8 @@ FatxFileEntry* FatxDrive::CreatePath(std::string folderPath)
 
 void FatxDrive::RemoveFile(FatxFileEntry *entry, void(*progress)(void*), void *arg)
 {
+    if (entry->nameLen == FATX_ENTRY_DELETED)
+        return;
     // read the data
     GetChildFileEntries(entry);
     ReadClusterChain(entry);
@@ -383,7 +385,7 @@ void FatxDrive::InjectFile(FatxFileEntry *parent, std::string name, std::string 
     createFileEntry(parent, &entry);
 
     FatxIO fatxIO = GetFatxIO(&entry);
-    fatxIO.ReplaceFile(filePath, progress, arg);
+    fatxIO.WriteNewFile(filePath, progress, arg);
 }
 
 void FatxDrive::GetFileEntryMagic(FatxFileEntry *entry)
