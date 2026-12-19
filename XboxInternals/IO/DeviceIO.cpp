@@ -289,6 +289,34 @@ void DeviceIO::WriteBytes(BYTE *buffer, DWORD len)
 
 UINT64 DeviceIO::Length()
 {
+    return queryLength(false);
+}
+
+#ifdef _WIN32
+UINT64 DeviceIO::LengthForDetection()
+{
+    return queryLength(true);
+}
+
+static bool unavailableRemovableMedia(HANDLE handle, DWORD first, DWORD second)
+{
+    const auto unavailable = [](DWORD error) {
+        return error == ERROR_NOT_READY || error == ERROR_NO_MEDIA_IN_DRIVE;
+    };
+    if (!unavailable(first) || !unavailable(second))
+        return false;
+
+    // A hot-pluggable USB disk is not necessarily a removable-media reader.
+    STORAGE_HOTPLUG_INFO info{};
+    DWORD returned = 0;
+    return DeviceIoControl(handle, IOCTL_STORAGE_GET_HOTPLUG_INFO, nullptr, 0,
+            &info, sizeof(info), &returned, nullptr)
+            && returned >= sizeof(info) && info.MediaRemovable;
+}
+#endif
+
+UINT64 DeviceIO::queryLength(bool detecting)
+{
     UINT64 length;
 #ifdef _WIN32
     DWORD bytesReturned;
@@ -321,6 +349,11 @@ UINT64 DeviceIO::Length()
         NULL))							// Not used
     {
         const DWORD geometryError = GetLastError();
+        if (detecting && unavailableRemovableMedia(impl->deviceHandle, lengthError, geometryError))
+        {
+            OutputDebugStringW(L"Total Velocity: skipped unavailable removable media.\n");
+            return 0;
+        }
         throw std::string("DeviceIO: Could not determine the device length. Windows errors: length ")
                 + std::to_string(lengthError) + ", geometry " + std::to_string(geometryError);
     }
@@ -330,6 +363,7 @@ UINT64 DeviceIO::Length()
     length = cylinders * (UINT64)geometry.TracksPerCylinder	* (UINT64)geometry.SectorsPerTrack *
              (UINT64)geometry.BytesPerSector;
 #else
+    (void)detecting;
     UINT64 numberOfSectors = 0;
     int device = impl->device;
 
