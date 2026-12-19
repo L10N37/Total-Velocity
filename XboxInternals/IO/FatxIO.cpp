@@ -1,3 +1,6 @@
+#include <filesystem>
+#include <memory>
+#include <cstring>
 #include "FatxIO.h"
 #include "../Fatx/FatxDrive.h"
 
@@ -390,61 +393,185 @@ void FatxIO::WriteEntryToDisk(std::vector<DWORD> *clusterChain)
 
 void FatxIO::ReplaceFile(std::string sourcePath, void (*progress)(void *, DWORD, DWORD), void *arg)
 {
-    // open the file to replace the current one with
-    FileIO inFile(sourcePath);
+    // Never resize a live chain in place. A failed copy must not point the
+    // original name at an incomplete file or release any of its clusters.
+    Partition *part = entry->partition;
+    const DWORD unit = part->clusterSize;
+    if ((entry->fileAttributes & FatxDirectory) || entry->address < 0 ||
+            entry->address % FATX_ENTRY_SIZE || !unit || unit % FAT_SECTOR_SIZE ||
+            unit > 0x100000 || (part->clusterEntrySize != FAT16 && part->clusterEntrySize != FAT32))
+        throw std::string("FATX: Invalid replacement target.");
 
-    // get the size of the file
-    inFile.SetPosition(0, std::ios_base::end);
-    UINT64 fileSize = inFile.GetPosition();
+    std::ifstream source(std::filesystem::u8path(sourcePath), std::ios::binary | std::ios::ate);
+    const auto length = source.tellg();
+    if (!source || length < 0 || static_cast<UINT64>(length) >= 0x100000000ULL)
+        throw std::string("FATX: Cannot read source or file is at least 4 GiB.");
+    source.seekg(0);
+    const DWORD size = static_cast<DWORD>(length);
+    const DWORD count = (static_cast<UINT64>(size) + unit - 1) / unit;
+    const UINT64 sector = DOWN_TO_NEAREST_SECTOR(entry->address);
+    const DWORD offset = entry->address - sector;
+    alignas(4096) BYTE original[FAT_SECTOR_SIZE], changed[FAT_SECTOR_SIZE], check[FAT_SECTOR_SIZE];
+    auto readSector = [&](UINT64 address, BYTE *data) {
+        device->SetPosition(address);
+        device->ReadBytes(data, FAT_SECTOR_SIZE);
+    };
+    readSector(sector, original);
+    MemoryIO record(original + offset, FATX_ENTRY_SIZE);
+    record.SetPosition(44);
+    if (entry->name.empty() || entry->name.size() > FATX_ENTRY_MAX_NAME_LENGTH ||
+            original[offset] != entry->name.size() ||
+            memcmp(original + offset + 2, entry->name.data(), entry->name.size()) ||
+            record.ReadDword() != entry->startingCluster || record.ReadDword() != entry->fileSize)
+        throw std::string("FATX: Destination changed. Reload devices before retrying.");
 
-    if (fileSize == 0)
+    // Check both the old links and free-space cache against the disk.
+    const DWORD last = part->clusterEntrySize == FAT16 ? FAT_CLUSTER16_LAST : FAT_CLUSTER_LAST;
+    auto checkChain = [&](const std::vector<DWORD> &chain, bool free) {
+        UINT64 cached = ~UINT64(0);
+        for (size_t i = 0; i < chain.size(); ++i)
+        {
+            const DWORD cluster = chain[i];
+            if (!cluster || cluster > part->clusterCount || cluster == part->rootDirectoryCluster)
+                throw std::string("FATX: Invalid cluster in replacement.");
+            const UINT64 address = part->address + 0x1000 + UINT64(cluster) * part->clusterEntrySize;
+            if (cached != DOWN_TO_NEAREST_SECTOR(address))
+            {
+                cached = DOWN_TO_NEAREST_SECTOR(address);
+                readSector(cached, check);
+            }
+            MemoryIO fat(check, sizeof(check));
+            fat.SetPosition(address - cached);
+            const DWORD link = part->clusterEntrySize == FAT16 ? fat.ReadWord() : fat.ReadDword();
+            if (link != (free ? 0 : (i + 1 == chain.size() ? last : chain[i + 1])))
+                throw std::string("FATX: Allocation map changed. Reload devices.");
+        }
+    };
+    if ((entry->clusterChain.empty() ? 0 : entry->clusterChain.front()) != entry->startingCluster ||
+            entry->clusterChain.size() != (UINT64(entry->fileSize) + unit - 1) / unit)
+        throw std::string("FATX: Unexpected old chain length. Preserve the disk and inspect the file.");
+    checkChain(entry->clusterChain, false);
+
+    std::vector<DWORD> fresh;
+    bool linked = false;
+    bool switched = false;
+    try
     {
-        if (!entry->clusterChain.empty())
-            ReleaseClusters(device, entry->partition, entry->clusterChain);
-        entry->clusterChain.clear();
-        entry->startingCluster = 0;
-        entry->fileSize = 0;
-        WriteEntryToDisk();
-        inFile.Close();
+        fresh = getFreeClusters(part, count);
+        checkChain(fresh, true);
+        if (count)
+        {
+            constexpr DWORD chunk = 0x100000;
+            std::vector<BYTE> storage(chunk * 2 + 4096);
+            void *aligned = storage.data();
+            size_t space = storage.size();
+            BYTE *data = static_cast<BYTE*>(std::align(4096, chunk * 2, aligned, space));
+            BYTE *verify = data + chunk;
+            DWORD remaining = size;
+            for (DWORD i = 0; i < count; )
+            {
+                const DWORD first = fresh[i++];
+                DWORD span = unit;
+                while (i < count && span <= chunk - unit && fresh[i] == fresh[i - 1] + 1)
+                {
+                    span += unit;
+                    ++i;
+                }
+                const DWORD bytes = (std::min)(remaining, span);
+                if (!source.read(reinterpret_cast<char*>(data), bytes))
+                    throw std::string("FATX: Source read failed before replacement.");
+                const DWORD padded = (bytes + 511u) & ~511u;
+                memset(data + bytes, 0, padded - bytes);
+                const UINT64 at = ClusterToOffset(part, first);
+                device->SetPosition(at);
+                device->WriteBytes(data, padded);
+                device->SetPosition(at);
+                device->ReadBytes(verify, padded);
+                if (memcmp(data, verify, padded))
+                    throw std::string("FATX: Replacement data verification failed.");
+                remaining -= bytes;
+                if (progress && i < count)
+                    progress(arg, i, count);
+            }
+        }
+        if (source.peek() != std::char_traits<char>::eof() || source.bad())
+            throw std::string("FATX: Source changed during replacement.");
+        if (count)
+        {
+            linked = true;
+            WriteClusterChain(part, fresh.front(), fresh);
+            checkChain(fresh, false);
+        }
+        readSector(sector, changed);
+        if (memcmp(original, changed, sizeof(original)))
+            throw std::string("FATX: Directory changed during replacement.");
+        // Update just the two big-endian fields in one full sector write.
+        const DWORD start = count ? fresh.front() : 0;
+        MemoryIO fields(changed + offset, FATX_ENTRY_SIZE);
+        fields.SetPosition(44);
+        fields.Write(start);
+        fields.Write(size);
+        try
+        {
+            device->SetPosition(sector);
+            device->WriteBytes(changed, sizeof(changed));
+            device->Flush();
+            readSector(sector, check);
+            if (memcmp(check, changed, sizeof(check)))
+                throw std::string("FATX: Directory verification failed.");
+        }
+        catch (...)
+        {
+            try
+            {
+                device->SetPosition(sector);
+                device->WriteBytes(original, sizeof(original));
+                device->Flush();
+                readSector(sector, check);
+                if (memcmp(check, original, sizeof(check)))
+                    throw std::string("FATX: Rollback verification failed.");
+            }
+            catch (...)
+            {
+                linked = false; // Uncertain on-disk pointer. Retain BOTH chains.
+                throw std::string("FATX: Directory rollback uncertain. Stop writes and inspect the disk.");
+            }
+            throw;
+        }
+        switched = true;
+        entry->clusterChain.swap(fresh);
+        entry->startingCluster = start;
+        entry->fileSize = size;
+        entry->magic = 0;
+        ReleaseClusters(device, part, fresh);
+        maxReadConsecutive = 0;
+        SetPosition(0);
+    }
+    catch (...)
+    {
+        part->freeSpaceScanned = false;
+        if (switched)
+            throw std::string("FATX: Replacement committed, but old cluster cleanup failed. Stop writes and inspect the disk.");
+        if (linked)
+            ReleaseClusters(device, part, fresh);
+        throw;
+    }
+    if (progress)
+        progress(arg, 1, 1);
+}
+
+// InjectFile has already allocated this new entry. Do not reserve a second copy.
+void FatxIO::WriteNewFile(std::string sourcePath, void (*progress)(void *, DWORD, DWORD), void *arg)
+{
+    FileIO inFile(sourcePath);
+    if (inFile.Length() != entry->fileSize)
+        throw std::string("FATX: Source changed during injection.");
+    if (!entry->fileSize)
+    {
         if (progress)
             progress(arg, 1, 1);
         return;
     }
-
-    // reset the position
-    inFile.SetPosition(0);
-
-    // calculate the amount of clusters for the file
-    DWORD clusterCount = (fileSize / entry->partition->clusterSize) + ((fileSize %
-            entry->partition->clusterSize == 0) ? 0 : 1);
-
-    // if the file is smaller, then we can free up some clusters at the end
-    if (clusterCount < entry->clusterChain.size())
-    {
-        std::vector<DWORD> clustersToFree(entry->clusterChain.size() - clusterCount);
-
-        // copy over the clusters that can be freed
-        std::copy(entry->clusterChain.begin() + clusterCount, entry->clusterChain.end(),
-                  clustersToFree.begin());
-
-        // set all of those clusters to free
-        ReleaseClusters(device, entry->partition, clustersToFree);
-
-        // erase the now freed ones from the chain
-        entry->clusterChain.erase(entry->clusterChain.begin() + clusterCount, entry->clusterChain.end());
-    }
-    // if the file is bigger then we need to allocate clustes
-    else if (clusterCount > entry->clusterChain.size())
-    {
-        AllocateMemory((clusterCount * entry->partition->clusterSize) - entry->fileSize);
-    }
-
-    entry->fileSize = fileSize;
-    WriteEntryToDisk();
-
-    ///////////////////
-    // START WRITING //
-    ///////////////////
 
     // calculate stuff
     DWORD bufferSize = (entry->fileSize / 0x10);
