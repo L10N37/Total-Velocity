@@ -82,18 +82,18 @@ void DeviceIO::ReadBytes(BYTE *outBuffer, DWORD len)
     if ((pos & 0x1FF) == 0 && (len & 0x1FF) == 0)
     {
 #ifdef _WIN32
-        bool success = ReadFile(
-                    impl->deviceHandle,   // Device to read from
-                    outBuffer,            // Output buffer
-                    len,                  // Length to read
-                    NULL,                 // Pointer to the number of bytes read
-                    &impl->offset);       // OVERLAPPED structure containing the offset to read from
-
-        if (!success)
-            throw std::string("DeviceIO: Error reading from device, may be disconnected.\n");
+        DWORD received = 0;
+        if (!ReadFile(impl->deviceHandle, outBuffer, len, &received, &impl->offset))
+        {
+            const DWORD error = GetLastError();
+            throw std::string("DeviceIO: Read failed at byte ") + std::to_string(pos)
+                    + " (Windows error " + std::to_string(error) + ").";
+        }
+        if (received != len)
 #else
-        read(impl->device, outBuffer, len);
+        if (read(impl->device, outBuffer, len) != static_cast<ssize_t>(len))
 #endif
+            throw std::string("DeviceIO: Short device read at byte ") + std::to_string(pos);
 
         SetPosition(endingPos);
 
@@ -192,99 +192,51 @@ void DeviceIO::ReadBytes(BYTE *outBuffer, DWORD len)
 
 void DeviceIO::WriteBytes(BYTE *buffer, DWORD len)
 {
-    UINT64 endingPos = pos + len;
-    if ((pos & 0x1FF) == 0 && (len & 0x1FF) == 0)
-    {
-#ifdef _WIN32
-        bool success = WriteFile(
-                    impl->deviceHandle,     // Device to read from
-                    buffer,                 // Output buffer
-                    len,                    // Length to read
-                    NULL,                   // Pointer to the number of bytes read
-                    &impl->offset);         // OVERLAPPED structure containing the offset to read from
-
-        if (!success)
-            throw std::string("DeviceIO: Error writing to the device, may be disconnected.\n");
-#else
-        write(impl->device, buffer, len);
-#endif
-
-        SetPosition(endingPos);
-
+    if (!len)
         return;
-    }
+    const UINT64 end = pos + len;
+    if (end < pos || (((pos | len) & 511) && end > Length()))
+        throw std::string("DeviceIO: Cannot write beyond end of device.");
 
-    // nothing to do
-    if (len == 0)
-        return;
-
-    // We can't Write beyond the end of the stream
-    if (pos + len > Length())
-        throw std::string("DeviceIO: Cannot Write beyond the end of the stream.\n");
-
-
-    UINT64 originalPos = pos;
-    UINT64 currentSector = DOWN_TO_NEAREST_SECTOR(pos);
-
-    // Write the bytes up to the next sector
-    SetPosition(currentSector);
-    ReadBytes(lastReadData, FAT_SECTOR_SIZE);
-    lastReadOffset = currentSector;
-    WORD bytesLeftInSector = FAT_SECTOR_SIZE - (originalPos - currentSector);
-    WORD bytesToWrite = (len >= bytesLeftInSector) ? bytesLeftInSector : len;
-    memcpy(lastReadData + (originalPos - currentSector), buffer, bytesToWrite);
-
-    // Write the actual data
-    SetPosition(currentSector);
-#ifdef _WIN32
-    DWORD bytesWritten;
-
-    WriteFile(
-        impl->deviceHandle,   // Device to read from
-        lastReadData,         // Data to Write
-        FAT_SECTOR_SIZE,                // Amount of data to Write
-        &bytesWritten,        // Pointer to number of bytes written
-        &impl->offset);       // OVERLAPPED structure containing the offset to Write from
-#else
-    write(impl->device, lastReadData, FAT_SECTOR_SIZE);
-#endif
-
-    // update the values
-    buffer += bytesToWrite;
-    currentSector += FAT_SECTOR_SIZE;
-    len -= bytesToWrite;
-
-    // Write the rest of the data
-    while (len > 0)
+    // All physical writes are full sectors. Never reuse cached bytes after
+    // an aligned FAT update, including on a short or failed write.
+    lastReadOffset = -1;
+    while (len)
     {
-        SetPosition(currentSector);
-        lastReadOffset = DOWN_TO_NEAREST_SECTOR(pos);
-        ReadBytes(lastReadData, FAT_SECTOR_SIZE);
-        bytesToWrite = (len >= FAT_SECTOR_SIZE) ? FAT_SECTOR_SIZE : len;
-        memcpy(lastReadData, buffer, bytesToWrite);
-
-        // go to the top of the sector
-        SetPosition(currentSector);
-
-        // update values
-        buffer += bytesToWrite;
-        currentSector += FAT_SECTOR_SIZE;
-        len -= bytesToWrite;
-
+        const UINT64 start = DOWN_TO_NEAREST_SECTOR(pos);
+        const DWORD skip = static_cast<DWORD>(pos - start);
+        const DWORD take = skip || len < FAT_SECTOR_SIZE
+                ? (len < FAT_SECTOR_SIZE - skip ? len : FAT_SECTOR_SIZE - skip)
+                : (len & ~511u);
+        DWORD bytes = take;
+        BYTE *data = buffer;
+        alignas(4096) BYTE sector[FAT_SECTOR_SIZE];
+        if (skip || take < FAT_SECTOR_SIZE)
+        {
+            SetPosition(start);
+            ReadBytes(sector, FAT_SECTOR_SIZE);
+            memcpy(sector + skip, buffer, take);
+            data = sector;
+            bytes = FAT_SECTOR_SIZE;
+        }
+        SetPosition(start);
 #ifdef _WIN32
-        WriteFile(
-            impl->deviceHandle,   // Device to read from
-            lastReadData,         // Data to Write
-            FAT_SECTOR_SIZE,                // Amount of data to Write
-            &bytesWritten,        // Pointer to number of bytes written
-            &impl->offset);       // OVERLAPPED structure containing the offset to Write from
+        DWORD written = 0;
+        if (!WriteFile(impl->deviceHandle, data, bytes, &written, &impl->offset))
+        {
+            const DWORD error = GetLastError();
+            throw std::string("DeviceIO: Write failed at byte ") + std::to_string(start)
+                    + " (Windows error " + std::to_string(error) + ").";
+        }
+        if (written != bytes)
 #else
-        write(impl->device, buffer, FAT_SECTOR_SIZE);
+        if (write(impl->device, data, bytes) != static_cast<ssize_t>(bytes))
 #endif
+            throw std::string("DeviceIO: Short device write at byte ") + std::to_string(start);
+        buffer += take;
+        len -= take;
+        SetPosition(start + skip + take);
     }
-
-    // set the position
-    SetPosition(endingPos);
 }
 
 UINT64 DeviceIO::Length()
@@ -464,6 +416,10 @@ void DeviceIO::loadDevice(std::wstring devicePath)
 void DeviceIO::Flush()
 {
 #ifdef _WIN32
-    FlushFileBuffers(impl->deviceHandle);
+    if (!FlushFileBuffers(impl->deviceHandle))
+    {
+        const DWORD error = GetLastError();
+        throw std::string("DeviceIO: Flush failed (Windows error ") + std::to_string(error) + ").";
+    }
 #endif
 }
