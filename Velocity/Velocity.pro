@@ -15,9 +15,9 @@ CONFIG += c++20
 win32:UI_DIR = ../Velocity
 
 # application version
-VERSION = 0.3.0.0
+VERSION = 0.3.1.0
 DEFINES += VERSION=\\\"$$VERSION\\\"
-DEFINES += APP_VERSION=\\\"0.3.0-alpha\\\"
+DEFINES += APP_VERSION=\\\"0.3.1-alpha\\\"
 
 # linking against botan (and adding to include path)
 win32 {
