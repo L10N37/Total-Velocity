@@ -56,7 +56,7 @@ After the release build launches successfully from its output directory:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\package-release.ps1
 ```
 
-This creates `Total-Velocity-v0.3.1-alpha-windows-x64.zip` at the repository root, prints its SHA-256 hash, and refuses to package while Total Velocity is running. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
+This creates `Total-Velocity-v0.3.2-alpha-windows-x64.zip` at the repository root, prints its SHA-256 hash, and refuses to package while Total Velocity is running. The ZIP is ignored by Git and should be uploaded as a GitHub release asset rather than committed to the repository.
 
 ## Hardware test order
 
@@ -123,7 +123,7 @@ Automatic checks run at most once per 24 hours and remain silent on network fail
 
 ## Important current boundaries
 
-- Total Velocity 0.3.1 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
+- Total Velocity 0.3.2 Alpha supports Xbox 360 FATX storage only, not Original Xbox disk layouts or locked drives.
 - FATX files must be smaller than 4 GiB; transfer preflight rejects larger files before copying begins.
 - FATX filename rules and the 42-character component limit are checked before PC → FATX transfer.
 - Copy transfers are threaded. Device backup/restore and large recursive deletion still use legacy synchronous backend paths.
