@@ -80,6 +80,8 @@ public:
             bool includeNonConsec = false);
 
 private:
+    friend class FatxDrive;
+    void WriteNewFile(std::string sourcePath, void (*progress)(void *, DWORD, DWORD), void *arg);
     // find count amount of free custers
     std::vector<DWORD> getFreeClusters(Partition *part, DWORD count);
 
