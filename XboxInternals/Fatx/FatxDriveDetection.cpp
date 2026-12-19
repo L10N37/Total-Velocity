@@ -45,7 +45,7 @@ std::vector<FatxDrive*> FatxDriveDetection::GetAllFatxDrives(std::vector<std::st
         try
         {
             auto io = std::make_unique<DeviceIO>(handle);
-            if (io->Length() < HddOffsets::Data + FAT_SECTOR_SIZE)
+            if (io->LengthForDetection() < HddOffsets::Data + FAT_SECTOR_SIZE)
                 continue;
             io->SetPosition(HddOffsets::Data);
             if (io->ReadDword() != FATX_MAGIC)
