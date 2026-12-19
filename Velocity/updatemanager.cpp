@@ -439,48 +439,69 @@ bool UpdateManager::launchWindowsInstaller(const QString &archivePath,
             .filePath("Total-Velocity-Updater-" + token + ".ps1");
     const QString stageName = "Total-Velocity-Stage-" + token;
 
-    const QString scriptText = QString(
-        "$ErrorActionPreference = 'Stop'\r\n"
-        "$archive = %1\r\n"
-        "$target = %2\r\n"
-        "$executable = %3\r\n"
-        "$stage = Join-Path $env:TEMP %4\r\n"
-        "try {\r\n"
-        "    $running = Get-Process -Id %5 -ErrorAction SilentlyContinue\r\n"
-        "    if ($running -and -not $running.WaitForExit(300000)) {\r\n"
-        "        throw 'Total Velocity did not close within five minutes.'\r\n"
-        "    }\r\n"
-        "    New-Item -ItemType Directory -Force -Path $stage | Out-Null\r\n"
-        "    Expand-Archive -LiteralPath $archive -DestinationPath $stage -Force\r\n"
-        "    $source = $stage\r\n"
-        "    if (-not (Test-Path (Join-Path $source 'Total-Velocity.exe'))) {\r\n"
-        "        $found = Get-ChildItem $stage -Recurse -File -Filter 'Total-Velocity.exe' | Select-Object -First 1\r\n"
-        "        if (-not $found) { throw 'The release ZIP does not contain Total-Velocity.exe.' }\r\n"
-        "        $source = $found.DirectoryName\r\n"
-        "    }\r\n"
-        "    Get-ChildItem $source -Recurse -Force | ForEach-Object {\r\n"
-        "        $relative = $_.FullName.Substring($source.Length).TrimStart([IO.Path]::DirectorySeparatorChar)\r\n"
-        "        $destination = Join-Path $target $relative\r\n"
-        "        if ($_.PSIsContainer) {\r\n"
-        "            New-Item -ItemType Directory -Force -Path $destination | Out-Null\r\n"
-        "        } else {\r\n"
-        "            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null\r\n"
-        "            Copy-Item -LiteralPath $_.FullName -Destination $destination -Force\r\n"
-        "        }\r\n"
-        "    }\r\n"
-        "    Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue\r\n"
-        "    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue\r\n"
-        "    Start-Process -FilePath $executable -Verb RunAs\r\n"
-        "} catch {\r\n"
-        "    Add-Type -AssemblyName PresentationFramework\r\n"
-        "    [System.Windows.MessageBox]::Show($_.Exception.Message, 'Total Velocity update failed', 'OK', 'Error') | Out-Null\r\n"
-        "}\r\n"
-        "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue\r\n")
-        .arg(powershellLiteral(archivePath), powershellLiteral(installDirectory),
-             powershellLiteral(executable), powershellLiteral(stageName))
-        .arg(QCoreApplication::applicationPid());
+    // Walk by child name. A short TEMP path and a long FullName may have different lengths.
+    const QString scriptText = QString::fromUtf8(R"TVPS($ErrorActionPreference = 'Stop'
+$archive = %1
+$target = %2
+$executable = %3
+$stage = Join-Path $env:TEMP %4
+$expected = %5
+$backup = $stage + '-backup'
+$changes = New-Object System.Collections.ArrayList
 
-    const QByteArray scriptBytes = scriptText.toUtf8();
+function Install-Directory($folder, $destination, $saved, $root) {
+    [IO.Directory]::CreateDirectory($destination) | Out-Null
+    [IO.Directory]::CreateDirectory($saved) | Out-Null
+    foreach ($child in $folder.GetDirectories()) {
+        Install-Directory $child (Join-Path $destination $child.Name) (Join-Path $saved $child.Name) $false
+    }
+    foreach ($file in ($folder.GetFiles() | Sort-Object { $_.Name -eq 'Total-Velocity.exe' })) {
+        $path = Join-Path $destination $file.Name
+        if ($root -and $file.Name -eq 'Total-Velocity.exe') { $path = $executable }
+        $prior = $null
+        if ([IO.File]::Exists($path)) {
+            $prior = Join-Path $saved $file.Name
+            [IO.File]::Copy($path, $prior)
+        }
+        $changes.Add(@{ Path=$path; Prior=$prior }) | Out-Null
+        [IO.File]::Copy($file.FullName, $path, $true)
+        if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $path).Hash) {
+            throw "Update verification failed for $path"
+        }
+    }
+}
+
+try {
+    $running = Get-Process -Id %6 -ErrorAction SilentlyContinue
+    if ($running -and -not $running.WaitForExit(300000)) { throw 'Total Velocity did not close within five minutes.' }
+    if ((Get-FileHash -LiteralPath $archive).Hash -ne $expected) { throw 'Update ZIP checksum changed.' }
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    Expand-Archive -LiteralPath $archive -DestinationPath $stage
+    $found = @(Get-ChildItem -LiteralPath $stage -Recurse -File -Filter 'Total-Velocity.exe')
+    if ($found.Count -ne 1) { throw 'Expected exactly one Total-Velocity.exe.' }
+    Install-Directory $found[0].Directory $target $backup $true
+    Start-Process -FilePath $executable -WorkingDirectory $target -Verb RunAs
+    Remove-Item -LiteralPath $archive,$stage,$backup -Recurse -Force -ErrorAction SilentlyContinue
+} catch {
+    $reason = $_.Exception.Message
+    for ($i = $changes.Count - 1; $i -ge 0; $i--) {
+        $item = $changes[$i]
+        try {
+            if ($item.Prior) { [IO.File]::Copy($item.Prior, $item.Path, $true) }
+            else { [IO.File]::Delete($item.Path) }
+        } catch { $reason += [Environment]::NewLine + $_.Exception.Message }
+    }
+    Add-Type -AssemblyName PresentationFramework
+    [System.Windows.MessageBox]::Show("$reason — Target: $target — Backup: $backup", 'Total Velocity update failed', 'OK', 'Error') | Out-Null
+}
+Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue)TVPS")
+        .arg(powershellLiteral(archivePath), powershellLiteral(installDirectory),
+             powershellLiteral(executable), powershellLiteral(stageName),
+             powershellLiteral(release.windowsAsset.sha256),
+             QString::number(QCoreApplication::applicationPid()));
+
+    // Windows PowerShell 5.1 requires a BOM for non-ASCII installation paths.
+    const QByteArray scriptBytes = QByteArray::fromHex("efbbbf") + scriptText.toUtf8();
     QFile script(scriptPath);
     if (!script.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
             script.write(scriptBytes) != scriptBytes.size())
