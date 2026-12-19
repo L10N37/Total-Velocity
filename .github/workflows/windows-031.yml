@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
-          g++ -std=c++20 -O2 -I./XboxInternals -IC:/msys64/ucrt64/include/qt6 -IC:/msys64/ucrt64/include/botan-3 tests/fatx-overwrite.cpp -L./XboxInternals/build/XboxInternals-Win/release -lXboxInternals -o verify/release/check-overwrite.exe
+          g++ -std=c++20 -O2 -I./XboxInternals -IC:/msys64/ucrt64/include/qt6 -IC:/msys64/ucrt64/include/botan-3 tests/fatx-overwrite.cpp -L./XboxInternals/build/XboxInternals-Win/release -lXboxInternals -lQt6Core -o verify/release/check-overwrite.exe
           if ($LASTEXITCODE) { throw "Regression harness compilation failed" }
           Push-Location verify/release
           .\check-overwrite.exe
