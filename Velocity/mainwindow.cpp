@@ -263,7 +263,13 @@ void MainWindow::on_actionDevice_Viewer_triggered()
     storageManager->show();
     storageSubWindow->showMaximized();
     ui->mdiArea->setActiveSubWindow(storageSubWindow);
+#ifdef _WIN32
+    // Raw device opens can block in a storage driver before the first paint.
+    // Leave detection to the existing Reload Devices button on Windows.
+    ui->statusBar->showMessage("Click Reload Devices to scan for Xbox FATX drives.");
+#else
     storageManager->LoadDrives();
+#endif
 }
 
 void MainWindow::setupAppearanceMenu()
