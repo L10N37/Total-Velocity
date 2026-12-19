@@ -732,12 +732,18 @@ void DeviceViewer::LoadDrives()
     currentFatxDirectory = nullptr;
     fatxMarks.clear();
     updateMarkStatus();
+    loadFatxRoot();
+    driveNameEdit->clear();
+    driveNameEdit->setEnabled(false);
+    for (QPushButton *button : { securityButton, partitionsButton, backupButton, restoreButton })
+        button->setEnabled(false);
     for (FatxDrive *drive : loadedDrives)
         delete drive;
     loadedDrives.clear();
+    std::vector<std::string> warnings;
     try
     {
-        loadedDrives = FatxDriveDetection::GetAllFatxDrives();
+        loadedDrives = FatxDriveDetection::GetAllFatxDrives(&warnings);
     }
     catch (const std::string &error)
     {
@@ -747,6 +753,15 @@ void DeviceViewer::LoadDrives()
         return;
     }
     QApplication::restoreOverrideCursor();
+    if (!warnings.empty())
+    {
+        QStringList details;
+        for (const auto &warning : warnings)
+            details << QString::fromStdString(warning).trimmed();
+        QMessageBox::warning(this, "Some disks were skipped",
+                "Total Velocity could not scan the following disks. Other devices are still available.\n\n"
+                + details.join("\n"));
+    }
 #ifdef _WIN32
     if (loadedDrives.empty() && !WindowsElevation::isElevated() && !elevationAttempted)
     {
@@ -761,9 +776,6 @@ void DeviceViewer::LoadDrives()
 #endif
     if (loadedDrives.empty())
     {
-        driveNameEdit->setEnabled(false);
-        for (QPushButton *button : { securityButton, partitionsButton, backupButton, restoreButton })
-            button->setEnabled(false);
         loadFatxRoot();
         spaceLabel->setText("No FATX device detected. Connect the drive and click Reload Devices.");
         if (statusBar)
