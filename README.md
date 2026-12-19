@@ -4,9 +4,14 @@
 
 ![Total Velocity dual-pane storage manager](images/screenshot1.png)
 
-Current release: **0.3.1-alpha**
+Current release: **0.3.2-alpha**
 
 Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
+
+## New in 0.3.2-alpha
+
+- Updates replace files in the folder containing the running executable. Each file is verified before restart. If copying fails, the updater attempts to restore the previous files.
+- The ZIP contains one enclosing `release` folder for compatibility with older installers. For manual installation copy its **contents** into the app directory.
 
 ## New in 0.3.1-alpha
 
@@ -77,7 +82,7 @@ This release modernizes storage management without replacing the existing parser
 - `launch.ini` belongs at `Drive:\Content\` (Hdd1), not `System Partition` (HddX).
 - Formatting permanently erases the selected physical disk. Verify its model, serial, capacity and disk number before confirming.
 - The formatter is restricted to Xbox 360 RGH/JTAG use, 512-byte logical sectors and the standard layout up to 2 TB. It does not create a Microsoft-signed security sector and cannot turn an arbitrary disk into a retail-console drive.
-- Total Velocity 0.3.1 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
+- Total Velocity 0.3.2 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
 - Successfully tested with a FATXplorer-formatted 2 TB internal SSD using a complete 43,615-file / approximately 135.9 GB transfer.
 - The new two-volume formatter was tested on a completely RAW 1 TB physical SSD.
 - Xbox 360 XL drives larger than 2 TB remain experimental and unverified.
@@ -93,10 +98,10 @@ See [VELOCITY_STORAGE_MANAGER.md](VELOCITY_STORAGE_MANAGER.md) for implementatio
 
 - Application: **Total Velocity**
 - Repository: **Total-Velocity**
-- Version: **0.3.1-alpha**
-- Git tag: **v0.3.1-alpha**
-- Release title: **Total Velocity 0.3.1 Alpha**
-- Windows package: **Total-Velocity-v0.3.1-alpha-windows-x64.zip**
+- Version: **0.3.2-alpha**
+- Git tag: **v0.3.2-alpha**
+- Release title: **Total Velocity 0.3.2 Alpha**
+- Windows package: **Total-Velocity-v0.3.2-alpha-windows-x64.zip**
 
 ---
 
