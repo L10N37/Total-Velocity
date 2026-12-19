@@ -4,9 +4,16 @@
 
 ![Total Velocity dual-pane storage manager](images/screenshot1.png)
 
-Current release: **0.3.2-alpha**
+Current release: **0.3.3-alpha**
 
 Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
+
+## New in 0.3.3-alpha
+
+- FATX replacements use a separate cluster chain. The app verifies the new data before switching the directory entry and releasing the old clusters. Leave free space for the largest replacement file.
+- Existing PC files are replaced only after extraction succeeds. Transfer errors include the relative path.
+- Empty removable readers no longer interrupt disk detection on supported devices.
+- A replacement protects one file at a time. It cannot recover previously deleted files or guarantee recovery after power loss. Back up save folders before updating an emulator.
 
 ## New in 0.3.2-alpha
 
@@ -82,7 +89,7 @@ This release modernizes storage management without replacing the existing parser
 - `launch.ini` belongs at `Drive:\Content\` (Hdd1), not `System Partition` (HddX).
 - Formatting permanently erases the selected physical disk. Verify its model, serial, capacity and disk number before confirming.
 - The formatter is restricted to Xbox 360 RGH/JTAG use, 512-byte logical sectors and the standard layout up to 2 TB. It does not create a Microsoft-signed security sector and cannot turn an arbitrary disk into a retail-console drive.
-- Total Velocity 0.3.2 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
+- Total Velocity 0.3.3 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
 - Successfully tested with a FATXplorer-formatted 2 TB internal SSD using a complete 43,615-file / approximately 135.9 GB transfer.
 - The new two-volume formatter was tested on a completely RAW 1 TB physical SSD.
 - Xbox 360 XL drives larger than 2 TB remain experimental and unverified.
@@ -98,10 +105,10 @@ See [VELOCITY_STORAGE_MANAGER.md](VELOCITY_STORAGE_MANAGER.md) for implementatio
 
 - Application: **Total Velocity**
 - Repository: **Total-Velocity**
-- Version: **0.3.2-alpha**
-- Git tag: **v0.3.2-alpha**
-- Release title: **Total Velocity 0.3.2 Alpha**
-- Windows package: **Total-Velocity-v0.3.2-alpha-windows-x64.zip**
+- Version: **0.3.3-alpha**
+- Git tag: **v0.3.3-alpha**
+- Release title: **Total Velocity 0.3.3 Alpha**
+- Windows package: **Total-Velocity-v0.3.3-alpha-windows-x64.zip**
 
 ---
 
