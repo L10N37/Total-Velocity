@@ -21,8 +21,13 @@ void DragDropTreeWidget::dragEnterEvent(QDragEnterEvent *event)
 
 void DragDropTreeWidget::dragMoveEvent(QDragMoveEvent *event)
 {
-    if (event->mimeData()->hasUrls())
-        event->acceptProposedAction();
+    if (event->mimeData()->hasUrls() && event->possibleActions().testFlag(Qt::CopyAction))
+    {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    }
+    else
+        event->ignore();
 }
 
 void DragDropTreeWidget::dropEvent(QDropEvent *event)

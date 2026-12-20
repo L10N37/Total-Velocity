@@ -185,6 +185,8 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
     const QFileInfo source(item.localPath);
     if (!source.exists() || !source.isFile())
         throw std::string("Transfer: Local source file no longer exists: ") + item.localPath.toStdString();
+    if (quint64(source.size()) != item.size)
+        throw std::string("Transfer: PC source size changed since queuing. Please retry.");
     if (item.size >= 0x100000000ULL)
         throw std::string("Transfer: FATX files must be smaller than 4 GiB: ") + item.localPath.toStdString();
     if (!FatxDrive::ValidFileName(source.fileName().toStdString()))
@@ -217,6 +219,8 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
         if (decision == VelocityOverwriteDecision::Skip)
             return false;
 
+        if (quint64(QFileInfo(item.localPath).size()) != item.size)
+            throw std::string("Transfer: PC source size changed during confirmation. Please retry.");
         FatxIO destination = drive->GetFatxIO(existing);
         destination.ReplaceFile(item.localPath.toStdString(), backendProgress, this);
     }

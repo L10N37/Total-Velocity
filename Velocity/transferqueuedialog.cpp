@@ -157,15 +157,18 @@ void TransferQueueDialog::handleOverwrite(const QString &source, const QString &
 {
     QMessageBox box(this);
     box.setIcon(QMessageBox::Question);
-    box.setWindowTitle("Destination already exists");
+    const bool toPC = direction == VelocityTransferDirection::FatxToLocal;
+    box.setTextFormat(Qt::PlainText);
+    box.setWindowTitle(toPC ? "Xbox to PC - Replace a PC file?" : "PC to Xbox - Replace an Xbox file?");
     box.setText(QString("%1 already exists.\n\nSource: %2\nDestination: %3")
             .arg(directory ? "A directory" : "A file", source, destination));
 
-    QPushButton *replace = box.addButton("Replace", QMessageBox::AcceptRole);
-    QPushButton *replaceAll = box.addButton("Replace All", QMessageBox::AcceptRole);
+    QPushButton *replace = box.addButton(toPC ? "Replace on PC" : "Replace on Xbox", QMessageBox::AcceptRole);
+    QPushButton *replaceAll = box.addButton(toPC ? "Replace All on PC" : "Replace All on Xbox", QMessageBox::AcceptRole);
     QPushButton *skip = box.addButton("Skip", QMessageBox::DestructiveRole);
     QPushButton *skipAll = box.addButton("Skip All", QMessageBox::DestructiveRole);
     QPushButton *cancel = box.addButton(QMessageBox::Cancel);
+    box.setDefaultButton(cancel);
     box.exec();
 
     VelocityOverwriteDecision decision = VelocityOverwriteDecision::Cancel;
