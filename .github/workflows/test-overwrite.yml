@@ -1,0 +1,50 @@
+name: Windows FATX overwrite checks
+on:
+  push:
+    branches: [fix/fatx-copy-timestamps]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install UCRT64 toolchain
+        shell: pwsh
+        run: |
+          $env:MSYSTEM = 'UCRT64'
+          $bash = 'C:\msys64\usr\bin\bash.exe'
+          & $bash -lc 'pacman -Syu --noconfirm'
+          & $bash -lc 'pacman -Syu --noconfirm'
+          if ($LASTEXITCODE) { throw 'MSYS2 upgrade failed' }
+          & $bash -lc 'pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-libbotan'
+      - name: Build and package
+        shell: pwsh
+        run: |
+          .\build_windows.ps1 -Jobs 4
+          .\package-release.ps1
+          Expand-Archive .\Total-Velocity-v0.3.3-alpha-windows-x64.zip verify
+          foreach ($file in 'Total-Velocity.exe','XboxInternals.dll','Qt6Core.dll','platforms\qwindows.dll') {
+            if (!(Test-Path "verify\release\$file")) { throw "Missing $file" }
+          }
+      - name: Exercise FATX overwrites on disposable disk images
+        shell: pwsh
+        run: |
+          $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+          Copy-Item -Recurse verify/release disk-tests
+          g++ -std=c++20 -O2 -I./XboxInternals -IC:/msys64/ucrt64/include/qt6 -IC:/msys64/ucrt64/include/botan-3 tests/fatx-overwrite.cpp -L./XboxInternals/build/XboxInternals-Win/release -lXboxInternals -lQt6Core -o disk-tests/check-overwrite.exe
+          if ($LASTEXITCODE) { throw "Regression harness compilation failed" }
+          Push-Location disk-tests
+          .\check-overwrite.exe
+          if ($LASTEXITCODE) { throw "Disk image checks failed" }
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Total-Velocity-copy-test
+          path: Total-Velocity-v0.3.3-alpha-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
