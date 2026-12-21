@@ -1,4 +1,6 @@
 #include <unordered_set>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <cstring>
 static bool sameName(std::string a, std::string b) {
@@ -374,36 +376,28 @@ void FatxDrive::RemoveFile(FatxFileEntry *entry, void(*progress)(void*), void *a
 void FatxDrive::InjectFile(FatxFileEntry *parent, std::string name, std::string filePath,
         void (*progress)(void *, DWORD, DWORD), void *arg)
 {
-#if !defined(_WIN32)
-    struct stat fileInfo;
-    if (stat(filePath.c_str(), &fileInfo) != 0)
-        throw std::string("FATX: Error opening the file.\n");
-#endif
+    // QString::toStdString() supplies UTF-8, not the Windows ANSI code page.
+    // Open the original source read-only using the native filesystem path.
+    // Do not use the FATX destination name to construct a local path.
+    if (!ValidFileName(name) || name.empty() || name == "." || name == "..")
+        throw std::string("FATX: Invalid injection destination name.");
+    {
+        std::ifstream source(std::filesystem::u8path(filePath), std::ios::binary | std::ios::ate);
+        const auto length = source.tellg();
+        if (!source || length < 0 || static_cast<UINT64>(length) >= 0x100000000ULL)
+            throw std::string("FATX: Cannot read original source or file is at least 4 GiB.");
+    }
 
-    FatxFileEntry entry;
+    // Start with an empty directory entry and use the same verified allocation
+    // and commit path as overwrites. This avoids publishing a full-sized entry
+    // pointing at unwritten clusters if a source read or device write fails.
+    FatxFileEntry entry{};
     entry.name = name;
-
-    // seek to the end of the file
-    FileIO inFile(filePath);
-    inFile.SetPosition(0, ios_base::end);
-
-    // get the file size
-    UINT64 fileSize = inFile.GetPosition();
-    if (fileSize >= 4294967296ULL)
-        throw std::string("FATX: File too large. All files in this file system must be less than 4GB.\n");
-    entry.fileSize = fileSize;
-
-    // set other stuff
+    entry.fileSize = 0;
     entry.fileAttributes = 0;
-    inFile.SetPosition(0);
-    entry.magic = (fileSize >= 4) ? inFile.ReadDword() : 0;
-    inFile.Close();
-
-    // create the entry
-    createFileEntry(parent, &entry);
-
-    FatxIO fatxIO = GetFatxIO(&entry);
-    fatxIO.WriteNewFile(filePath, progress, arg);
+    FatxFileEntry *created = createFileEntry(parent, &entry);
+    FatxIO destination = GetFatxIO(created);
+    destination.ReplaceFile(filePath, progress, arg);
 }
 
 void FatxDrive::GetFileEntryMagic(FatxFileEntry *entry)
@@ -1289,3 +1283,4 @@ void FatxDrive::MoveEntry(FatxFileEntry *source, FatxFileEntry *target)
     root.readDirectories=false;
     root.cachedFiles.clear();
 }
+

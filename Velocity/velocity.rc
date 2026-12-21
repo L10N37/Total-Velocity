@@ -17,10 +17,10 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "VajskiDs Consoles\0"
       VALUE "FileDescription", "Total Velocity Storage Manager\0"
-      VALUE "FileVersion", "1.0.0-rc.1\0"
+      VALUE "FileVersion", "1.0.0-rc.2\0"
       VALUE "OriginalFilename", "Total-Velocity.exe\0"
       VALUE "ProductName", "Total Velocity\0"
-      VALUE "ProductVersion", "1.0.0-rc.1\0"
+      VALUE "ProductVersion", "1.0.0-rc.2\0"
     END
   END
   BLOCK "VarFileInfo"
@@ -28,3 +28,4 @@ BEGIN
     VALUE "Translation", 0x0409, 1200
   END
 END
+

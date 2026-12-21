@@ -1,11 +1,19 @@
 # Total Velocity
-**V1 release candidate · Developed by VajskiDs Consoles**
+**V1.0.0 RC2 · Developed by VajskiDs Consoles**
 
 The Donate tab opens PayPal in your browser for optional AUD donations to **foxea88@gmail.com**. Total Velocity retains the original Velocity credits and licence.
 
+## New in 1.0.0 RC2
+
+- Fix PC-to-FATX transfers of Unicode and read-only source files, including accented names shortened by the FATX preview. The source is opened with its original UTF-8 filesystem path, not the Xbox name.
+- New uploads now use verified cluster writes and a verified directory commit, just like replacements. A failed new upload may leave a zero-length destination placeholder; retry with Replace.
+- Transfer failures identify both the original source and the destination. Planned destination sizes are checked even when optional SHA-256 verification is disabled.
+- The filename planner preserves longer extensions where possible. Destination collision suffixes and descriptor rewrites remain destination-only.
+- Regression tests use disposable disk images and accented, read-only source paths. Back up physical drives before updating.
+
 ## Working with the V1 candidate
 
-Use disposable images or backed-up test disks for evaluation. The Windows candidate workflow builds a portable ZIP, runs disk image and update tests, and uploads a build artifact. It has no release publishing step.
+Use disposable images or backed-up test disks for evaluation. The Windows candidate workflow builds a portable ZIP, runs disk image and update tests, and uploads a build artifact. RC2 is published only after these checks pass.
 
 - Use Ctrl+T and Ctrl+W for tabs, Ctrl+F to filter a pane, Alt+F7 to search recursively and the star to save a location. Tab changes panes. Space marks and measures a folder. Insert marks without scanning. Right-click column headings to choose columns.
 - F3 previews text or binary files. F4 edits UTF-8 text up to 1 MiB and saves a local backup before changing Xbox files. F5 copies across panes. F6 moves within a filesystem. F7 creates a folder and F8 deletes. Ctrl+M previews a batch rename. Ctrl+C and Ctrl+V copy between panes. Ctrl+X and Ctrl+V move within a filesystem.
@@ -20,7 +28,7 @@ Use disposable images or backed-up test disks for evaluation. The Windows candid
 
 ![Total Velocity dual-pane storage manager](images/screenshot1.png)
 
-Previous public release: **0.3.3-alpha**
+Previous public release: **1.0.0-rc.1**
 
 Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
 
@@ -121,10 +129,10 @@ See [VELOCITY_STORAGE_MANAGER.md](VELOCITY_STORAGE_MANAGER.md) for implementatio
 
 - Application: **Total Velocity**
 - Repository: **Total-Velocity**
-- Version: **0.3.3-alpha**
-- Git tag: **v0.3.3-alpha**
-- Release title: **Total Velocity 0.3.3 Alpha**
-- Windows package: **Total-Velocity-v0.3.3-alpha-windows-x64.zip**
+- Version: **1.0.0-rc.2**
+- Git tag: **v1.0.0-rc.2**
+- Release title: **Total Velocity 1.0.0 RC2**
+- Windows package: **Total-Velocity-v1.0.0-rc.2-windows-x64.zip**
 
 ---
 
@@ -156,3 +164,4 @@ Velocity is licensed and distributed under the GNU General Public License (v3).
 Velocity is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 
 If no copy of the GNU General Public License was recieved with this program (FILE: COPYING), it is available at <http://www.gnu.org/licenses/>.
+

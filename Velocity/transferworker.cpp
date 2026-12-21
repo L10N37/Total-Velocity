@@ -78,6 +78,8 @@ void TransferWorker::run()
                 break;
 
             activePath = item.relativePath;
+            if (direction == VelocityTransferDirection::LocalToFatx)
+                activePath = "Source: " + item.localPath + "\nDestination: " + fatxDestinationPath(item.relativePath);
             emit currentItemChanged(item.relativePath);
             currentFileSize = item.directory ? 0 : item.size;
             emit currentFileProgressChanged(0, currentFileSize);
@@ -247,10 +249,13 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
         drive->InjectFile(destinationParent, targetName.toStdString(),
                 path.toStdString(), backendProgress, this);
     }
-    if (item.verify) {
-        auto *written=drive->GetFileEntry(fatxDestinationPath(relative).toStdString());
+    // The backend verifies written blocks and the committed directory record for
+    // both new uploads and replacements. Also check the planned size here.
+    auto *written = drive->GetFileEntry(fatxDestinationPath(relative).toStdString());
+    if (!written || written->fileSize != item.size)
+        throw std::string("FATX: Uploaded file is missing or differs from the planned size.");
+    if (item.verify)
         verifyCopy(written,path);
-    }
     return true;
 }
 
@@ -392,3 +397,4 @@ void TransferWorker::emitProgress(quint64 currentFileBytes)
     emit progressChanged(completedFiles, totalFiles, bytesDone, totalBytes,
             speed, fileRate, eta, metadataDominated);
 }
+

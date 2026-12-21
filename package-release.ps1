@@ -1,6 +1,6 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')]
-    [string]$Version = "1.0.0-rc.1"
+    [string]$Version = "1.0.0-rc.2"
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,3 +26,4 @@ Compress-Archive `
 
 Write-Host "Created $archive" -ForegroundColor Green
 Write-Host "SHA-256: $((Get-FileHash $archive -Algorithm SHA256).Hash)" -ForegroundColor Green
+

@@ -19,7 +19,7 @@ inline QString fit(QString name, bool directory, int number = 1)
 {
     QString ext;
     int dot = name.lastIndexOf('.');
-    if (!directory && dot > 0 && name.size()-dot <= 12 && valid(name.mid(dot)))
+    if (!directory && dot > 0 && name.size()-dot <= 41 && valid(name.mid(dot)))
         ext = name.mid(dot), name.truncate(dot);
     name = name.normalized(QString::NormalizationForm_D)
         .remove(QRegularExpression("\\p{Mn}")).replace(QRegularExpression("[^a-zA-Z0-9 _().&!'@#-]+")," ").simplified();
@@ -30,6 +30,9 @@ inline QString fit(QString name, bool directory, int number = 1)
         suffix += " (Disc " + match.captured(1).toUpper() + ")";
         name.remove(QRegularExpression(R"((?i)\(?(?:disc|disk)[ ._-]*(?:\d{1,2}|[AB])\b(?: of \d+)?\)?)"));
     }
+    // Reserve at least one stem character even when a collision/disc suffix
+    // is necessary. Prefer the extension, shortening only if unavoidable.
+    ext = ext.left(qMax(0, 41 - int(suffix.size())));
     suffix += ext;
     int limit = 42 - suffix.size();
     if (name.size() > limit)
@@ -38,7 +41,7 @@ inline QString fit(QString name, bool directory, int number = 1)
         name.remove(QRegularExpression(R"(\s*\([^()]*\)\s*$)"));
     name = name.simplified().left(limit).trimmed();
     while (name.endsWith('.') || name.endsWith(' ')) name.chop(1);
-    return (name.isEmpty() ? QString("Untitled") : name) + suffix;
+    return (name.isEmpty() ? QString("Untitled").left(limit) : name) + suffix;
 }
 inline QString parent(const QString &s) { return s.contains('/') ? s.left(s.lastIndexOf('/')+1) : QString(); }
 inline QString key(QString s) { return QDir::cleanPath(s.replace('\\','/')).toCaseFolded(); }
@@ -131,3 +134,4 @@ inline QList<QStringList> prepare(QList<VelocityTransferItem> &items, int prefix
     return changes;
 }
 }
+

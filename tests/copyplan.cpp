@@ -37,7 +37,19 @@ int main() {
     bool blocked=false;
     try { CopyPlan::prepare(bad,1); } catch(const QString&) { blocked=true; }
     assert(blocked);
+    // Two paths can collapse to one FATX leaf after accent removal. Keep the
+    // valid original name and deterministically suffix the other destination.
+    QList<VelocityTransferItem> portuguese{item(QStringLiteral("Recomenda\u00e7\u00e3o.txt"),"unicode"),item("Recomendacao.txt","ascii")};
+    const auto originalPath=portuguese[0].localPath;
+    CopyPlan::prepare(portuguese,1);
+    assert(portuguese[0].localPath==originalPath);
+    assert(portuguese[0].relativePath=="Recomendacao (2).txt");
+    assert(portuguese[1].relativePath=="Recomendacao.txt");
+    QFile unicode(originalPath);
+    assert(unicode.open(QIODevice::ReadOnly) && unicode.readAll()=="unicode");
+    assert(CopyPlan::fit(QString(80,'x')+".longextension1234",false).endsWith(".longextension1234"));
     for(int n=1;n<250;n++) assert(CopyPlan::valid(CopyPlan::fit(QString(n,'x')+",.nes",false,n)));
     assert(QUrlQuery(Support::donationUrl()).queryItemValue("business")=="foxea88@gmail.com");
     std::cout<<"Copy planner and PayPal destination passed\n";
 }
+

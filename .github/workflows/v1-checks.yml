@@ -1,10 +1,10 @@
-name: Check Total Velocity v1 candidate
+name: Check and publish Total Velocity 1.0 RC2
 on:
   push:
     branches: [v1-workspace]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   release:
     runs-on: windows-2022
@@ -28,7 +28,7 @@ jobs:
         run: |
           .\build_windows.ps1 -Jobs 4
           .\package-release.ps1
-          Expand-Archive .\Total-Velocity-v1.0.0-rc.1-windows-x64.zip verify
+          Expand-Archive .\Total-Velocity-v1.0.0-rc.2-windows-x64.zip verify
           foreach ($file in 'Total-Velocity.exe','XboxInternals.dll','Qt6Core.dll','platforms\qwindows.dll') {
             if (!(Test-Path "verify\release\$file")) { throw "Missing $file" }
           }
@@ -73,12 +73,37 @@ jobs:
       - name: Record SHA-256 for the tested Windows ZIP
         shell: pwsh
         run: |
-          $hash = (Get-FileHash .\Total-Velocity-v1.0.0-rc.1-windows-x64.zip -Algorithm SHA256).Hash
+          $hash = (Get-FileHash .\Total-Velocity-v1.0.0-rc.2-windows-x64.zip -Algorithm SHA256).Hash
           Write-Output "Candidate SHA256 $hash"
           "Windows candidate SHA-256 $hash" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
-          name: Total-Velocity-v1.0.0-rc.1-windows-x64
-          path: Total-Velocity-v1.0.0-rc.1-windows-x64.zip
+          name: Total-Velocity-v1.0.0-rc.2-windows-x64
+          path: Total-Velocity-v1.0.0-rc.2-windows-x64.zip
           if-no-files-found: error
           compression-level: 0
+      - name: Publish tested RC2 Windows archive
+        if: github.ref == 'refs/heads/v1-workspace'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Total-Velocity-v1.0.0-rc.2-windows-x64.zip'
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((gh api repos/L10N37/Total-Velocity/commits/v1-workspace --jq .sha) -ne $env:GITHUB_SHA) { throw 'Release head changed' }
+          $notes = @"
+          Fixes FATX uploads of Unicode and read-only PC files, including accented names changed by the FATX filename preview. Original source names and contents are preserved. New uploads use verified block writes and directory commits. Transfer errors show both source and destination. Filename collisions use destination-only suffixes; longer extensions are preserved where possible.
+
+          Includes the Windows regression suite, with the Portuguese filename, read-only source, overwrite, resume, and round-trip checks on disposable disk images.
+
+          Physical Xbox HDD testing is still pending. Back up important data. A failed new upload may leave a zero-byte destination placeholder; retry with Replace.
+
+          SHA-256: $sha
+          "@
+          gh release create v1.0.0-rc.2 $zip --target $env:GITHUB_SHA --prerelease --title 'Total Velocity 1.0.0 RC2' --notes $notes
+          if ($LASTEXITCODE) { throw 'Publish failed' }
+          $asset = gh release view v1.0.0-rc.2 --json assets --jq '.assets[0]' | ConvertFrom-Json
+          if ($asset.name -ne $zip -or $asset.digest -ne "sha256:$sha" -or $asset.size -ne (Get-Item $zip).Length) { throw 'Asset mismatch' }
+          if ((gh api repos/L10N37/Total-Velocity/commits/v1.0.0-rc.2 --jq .sha) -ne $env:GITHUB_SHA) { throw 'Tag mismatch' }
+
