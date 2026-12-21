@@ -27,6 +27,7 @@ public slots:
     void run();
 
 signals:
+    void itemSkipped(const QString &path);
     void currentItemChanged(const QString &path);
     void currentFileProgressChanged(quint64 bytesDone, quint64 bytesTotal);
     void progressChanged(int filesDone, int filesTotal, quint64 bytesDone, quint64 bytesTotal,
@@ -52,6 +53,7 @@ private:
     bool copyLocalItemToFatx(const VelocityTransferItem &item);
     bool copyFatxItemToLocal(const VelocityTransferItem &item);
     QString fatxDestinationPath(const QString &relativePath) const;
+    void verifyCopy(FatxFileEntry *,const QString &);
     void emitProgress(quint64 currentFileBytes = 0);
 
     struct ProgressSample

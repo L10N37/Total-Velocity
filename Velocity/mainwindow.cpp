@@ -1,3 +1,4 @@
+#include "support.h"
 #include "mainwindow.h"
 
 #include "thememanager.h"
@@ -33,6 +34,10 @@ MainWindow::MainWindow(QList<QUrl> arguments, QWidget *parent) : QMainWindow(par
     ui->mdiArea->setAcceptDrops(false);
     setAcceptDrops(true);
     setupAppearanceMenu();
+    ui->actionDonate->setText("Donate");
+    ui->actionDonate->setIcon(QIcon());
+    ui->actionDonate->setToolTip("Support VajskiDs Consoles via PayPal");
+    menuBar()->addAction(ui->actionDonate);
 
     ui->statusBar->showMessage("Welcome to Total Velocity!", 10000);
 
@@ -238,8 +243,7 @@ void MainWindow::LoadPlugin(QString filename, bool addToMenu, StfsPackage *packa
 
 void MainWindow::on_actionDonate_triggered()
 {
-    QDesktopServices::openUrl(
-        QUrl("https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=GW3CMHU8F9DT2"));
+    Support::show(this, true);
 }
 
 void MainWindow::on_actionDevice_Viewer_triggered()
@@ -631,8 +635,7 @@ void MainWindow::on_actionProfile_Editor_triggered()
 
 void MainWindow::on_actionAbout_triggered()
 {
-    About about(this);
-    about.exec();
+    Support::show(this, false);
 }
 void MainWindow::on_actionPackage_triggered()
 {

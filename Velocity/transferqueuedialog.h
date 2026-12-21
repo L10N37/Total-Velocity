@@ -2,6 +2,7 @@
 #define TRANSFERQUEUEDIALOG_H
 
 #include <QDialog>
+#include <QPointer>
 
 #include "transferworker.h"
 
@@ -25,9 +26,11 @@ public:
     bool isTransferRunning() const;
 
 signals:
+    void continueQueue();
     void transferCompleted(bool changedDevice);
 
 protected:
+    void reject() override { if(!running) QDialog::reject(); }
     void closeEvent(QCloseEvent *event) override;
 
 private slots:
@@ -45,7 +48,18 @@ private:
 
     VelocityTransferDirection direction;
     QThread *thread;
-    TransferWorker *worker;
+    QPointer<TransferWorker> worker;
+    QLabel *graph, *stats;
+    class QListWidget *queue;
+    QString root;
+    QStringList originals;
+    int skipped=0;
+    double peak=0;
+    QList<double> samples;
+    QElapsedTimer clock;
+    bool doneOk=false;
+    void persist();
+
     QLabel *currentLabel;
     QLabel *filesLabel;
     QLabel *bytesLabel;

@@ -18,6 +18,8 @@ struct VelocityTransferItem
     QString relativePath;
     FatxFileEntry *fatxEntry = nullptr;
     quint64 size = 0;
+    QByteArray rewritten;
+    bool verify = false;
 };
 
 enum class VelocityOverwriteDecision

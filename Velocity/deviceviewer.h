@@ -65,6 +65,26 @@ private:
     };
 
     void buildUi();
+    void addNavigation(bool, class QVBoxLayout *);
+    void setupCommands(class QHBoxLayout *);
+    void syncLocation(bool);
+    void filterRows(bool,const QString &);
+    bool reviewPlan(QList<VelocityTransferItem> &);
+    void inspect(QString);
+    void xboxTransfer();
+    void resumePending();
+    void editText(bool);
+    void batchRename();
+    void moveSelection();
+    void captureSelection(bool);
+    void pasteSelection(QString dest={});
+    QStringList held;
+    bool heldLocal=false, heldCut=false;
+    FatxDrive *heldDrive=nullptr;
+    class QTabBar *tabs[2]{};
+    QLineEdit *filters[2]{};
+    class QHBoxLayout *crumbs[2]{};
+    class QProgressBar *usage[2]{};
     QWidget *buildLocalPane();
     QWidget *buildFatxPane();
     void wireUi();

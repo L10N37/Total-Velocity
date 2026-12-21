@@ -1,3 +1,4 @@
+#include <QtWidgets>
 #include "transferqueuedialog.h"
 
 #include <QCloseEvent>
@@ -47,7 +48,54 @@ TransferQueueDialog::TransferQueueDialog(VelocityTransferDirection direction, Fa
     layout->addWidget(fileProgress);
     layout->addWidget(overallProgress);
 
+    root=direction==VelocityTransferDirection::LocalToFatx?fatxRoot:localRoot;
+    stats=new QLabel;
+    graph=new QLabel;
+    layout->addWidget(stats);
+    layout->addWidget(graph);
+    queue=new QListWidget;
+    queue->setDragDropMode(QAbstractItemView::InternalMove);
+    queue->setMaximumHeight(94);
+    queue->setVisible(false);
+    layout->addWidget(queue);
     auto *buttons = new QHBoxLayout();
+    if(direction==VelocityTransferDirection::LocalToFatx) {
+        for(const auto &item:items) if(!item.relativePath.contains('/')) originals<<item.localPath;
+        persist();
+        auto add=[this](QStringList paths){
+            for(auto path:paths) if(!path.isEmpty() && queue->findItems(path,Qt::MatchExactly).isEmpty()) queue->addItem(path);
+            queue->setVisible(queue->count()>0);
+            persist();
+        };
+        auto *files=new QPushButton("+ Files");
+        auto *folder=new QPushButton("+ Folder");
+        auto *remove=new QPushButton("Remove queued");
+        buttons->addWidget(files); buttons->addWidget(folder); buttons->addWidget(remove);
+        connect(files,&QPushButton::clicked,this,[this,add]{add(QFileDialog::getOpenFileNames(this,"Add files to queue"));});
+        connect(folder,&QPushButton::clicked,this,[this,add]{add({QFileDialog::getExistingDirectory(this,"Add folder to queue")});});
+        connect(remove,&QPushButton::clicked,this,[this]{delete queue->takeItem(queue->currentRow()); persist();});
+        connect(queue->model(),&QAbstractItemModel::rowsMoved,this,[this]{persist();});
+        connect(this,&QDialog::finished,this,[this](int result){if(result && doneOk && queue->count()) emit continueQueue();});
+    }
+    auto *compact=new QPushButton("Compact");
+    compact->setCheckable(true);
+    buttons->addWidget(compact);
+    connect(compact,&QPushButton::toggled,this,[this](bool small){
+        for(auto *label:{graph,filesLabel,bytesLabel,speedLabel,etaLabel}) label->setVisible(!small);
+        fileProgress->setVisible(!small);
+        adjustSize();
+    });
+    setWindowFlag(Qt::WindowMinimizeButtonHint);
+    if(QSystemTrayIcon::isSystemTrayAvailable()){
+        auto *tray=new QSystemTrayIcon(windowIcon(),this);
+        auto *hideButton=new QPushButton("Tray");
+        buttons->addWidget(hideButton);
+        connect(hideButton,&QPushButton::clicked,this,[this,tray]{tray->show(); showMinimized();});
+        connect(tray,&QSystemTrayIcon::activated,this,[this,tray]{showNormal();activateWindow();tray->hide();});
+        connect(worker,&TransferWorker::finished,this,[this,tray]{if(tray->isVisible()){showNormal();tray->hide();}});
+    }
+    connect(worker,&TransferWorker::itemSkipped,this,[this]{++skipped;});
+
     buttons->addStretch();
     pauseButton = new QPushButton("Pause", this);
     cancelButton = new QPushButton("Cancel", this);
@@ -86,7 +134,7 @@ TransferQueueDialog::TransferQueueDialog(VelocityTransferDirection direction, Fa
 
 TransferQueueDialog::~TransferQueueDialog()
 {
-    if (running)
+    if (running && worker)
         worker->requestCancel();
     thread->quit();
     thread->wait();
@@ -96,6 +144,7 @@ void TransferQueueDialog::start()
 {
     if (running)
         return;
+    clock.start();
     running = true;
     thread->start();
 }
@@ -121,6 +170,22 @@ void TransferQueueDialog::updateProgress(int filesDone, int filesTotal, quint64 
         quint64 bytesTotal, double bytesPerSecond, double filesPerSecond,
         qint64 etaSeconds, bool metadataDominated)
 {
+    peak=qMax(peak,bytesPerSecond);
+    samples.append(bytesPerSecond);
+    if(samples.size()>120) samples.removeFirst();
+    QPixmap plot(580,64);
+    plot.fill(palette().base().color());
+    QPainter painter(&plot);
+    painter.setPen(QPen(QColor("#269d91"),2));
+    for(int i=0;i<samples.size();++i) {
+        int y=62-int(60*samples[i]/qMax(1.0,peak));
+        painter.drawLine(i*5,62,i*5,y);
+    }
+    painter.end();
+    graph->setPixmap(plot);
+    stats->setText(QString("Average %1/s    Peak %2/s    Skipped %3    Finish %4")
+        .arg(formatBytes(bytesDone*1000.0/qMax<qint64>(1,clock.elapsed())),formatBytes(peak))
+        .arg(skipped).arg(etaSeconds<0?"—":QDateTime::currentDateTime().addSecs(etaSeconds).toString("ddd HH:mm")));
     filesLabel->setText(QString("Files: %1 / %2").arg(filesDone).arg(filesTotal));
     bytesLabel->setText(QString("Transferred: %1 / %2")
             .arg(formatBytes(bytesDone), formatBytes(bytesTotal)));
@@ -179,14 +244,22 @@ void TransferQueueDialog::handleOverwrite(const QString &source, const QString &
         decision = VelocityOverwriteDecision::SkipAll;
     else if (box.clickedButton() == cancel)
         decision = VelocityOverwriteDecision::Cancel;
-    worker->resolveOverwrite(decision);
+    if(worker) worker->resolveOverwrite(decision);
 }
 
 void TransferQueueDialog::handleFinished(bool cancelled, const QString &error)
 {
     running = false;
+    doneOk=!cancelled && error.isEmpty();
+    if(doneOk) originals.clear();
+    persist();
+    QSettings settings("VajskiDs Consoles","Total Velocity");
+    auto history=settings.value("history").toStringList();
+    history.prepend(QDateTime::currentDateTime().toString(Qt::ISODate)+"\t"+
+        (cancelled?"Cancelled":doneOk?"Complete":"Failed")+QString(" • %1 skipped").arg(skipped)+"\t"+root+" "+error);
+    settings.setValue("history",history.mid(0,100));
     pauseButton->setEnabled(false);
-    cancelButton->setText("Close");
+    cancelButton->setText(doneOk && queue->count()?"Review next":"Close");
     disconnect(cancelButton, &QPushButton::clicked, this, &TransferQueueDialog::cancelTransfer);
     connect(cancelButton, &QPushButton::clicked, this, &QDialog::accept);
 
@@ -211,7 +284,7 @@ void TransferQueueDialog::handleFinished(bool cancelled, const QString &error)
 void TransferQueueDialog::togglePause()
 {
     paused = !paused;
-    worker->requestPause(paused);
+    if(worker) worker->requestPause(paused);
     pauseButton->setText(paused ? "Resume" : "Pause");
     if (paused)
         currentLabel->setText("Paused");
@@ -224,6 +297,7 @@ void TransferQueueDialog::cancelTransfer()
             != QMessageBox::Yes)
         return;
 
+    if(!worker || !running) return;
     worker->requestCancel();
     cancelButton->setEnabled(false);
     pauseButton->setEnabled(false);
@@ -254,4 +328,14 @@ QString TransferQueueDialog::formatEta(qint64 seconds)
     return hours > 0 ? QString("%1:%2:%3").arg(hours).arg(minutes, 2, 10, QLatin1Char('0'))
             .arg(secs, 2, 10, QLatin1Char('0')) :
             QString("%1:%2").arg(minutes, 2, 10, QLatin1Char('0')).arg(secs, 2, 10, QLatin1Char('0'));
+}
+
+void TransferQueueDialog::persist()
+{
+    if(direction!=VelocityTransferDirection::LocalToFatx) return;
+    auto paths=originals;
+    for(int i=0;i<queue->count();++i) paths<<queue->item(i)->text();
+    QSettings settings("VajskiDs Consoles","Total Velocity");
+    settings.setValue("pending",paths);
+    settings.setValue("pendingRoot",root);
 }

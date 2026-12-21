@@ -34,18 +34,18 @@ QPalette lightPalette()
 QPalette darkPalette()
 {
     QPalette palette;
-    palette.setColor(QPalette::Window, QColor(42, 42, 42));
+    palette.setColor(QPalette::Window, QColor(23, 32, 44));
     palette.setColor(QPalette::WindowText, QColor(232, 232, 232));
-    palette.setColor(QPalette::Base, QColor(34, 34, 34));
-    palette.setColor(QPalette::AlternateBase, QColor(46, 46, 46));
+    palette.setColor(QPalette::Base, QColor(16, 24, 35));
+    palette.setColor(QPalette::AlternateBase, QColor(22, 32, 45));
     palette.setColor(QPalette::ToolTipBase, QColor(54, 54, 54));
     palette.setColor(QPalette::ToolTipText, QColor(245, 245, 245));
     palette.setColor(QPalette::Text, QColor(232, 232, 232));
-    palette.setColor(QPalette::Button, QColor(55, 55, 55));
+    palette.setColor(QPalette::Button, QColor(40, 54, 71));
     palette.setColor(QPalette::ButtonText, QColor(232, 232, 232));
     palette.setColor(QPalette::BrightText, QColor(255, 104, 104));
     palette.setColor(QPalette::Link, QColor(95, 177, 255));
-    palette.setColor(QPalette::Highlight, QColor(48, 111, 166));
+    palette.setColor(QPalette::Highlight, QColor(14, 113, 112));
     palette.setColor(QPalette::HighlightedText, Qt::white);
     palette.setColor(QPalette::PlaceholderText, QColor(155, 155, 155));
     palette.setColor(QPalette::Light, QColor(72, 72, 72));
@@ -60,10 +60,10 @@ QPalette darkPalette()
 
 QString applicationStyleSheet(bool dark)
 {
-    const QString border = dark ? "#555555" : "#b8b8b8";
-    const QString activeBorder = dark ? "#4da3e6" : "#0078d7";
-    const QString header = dark ? "#353535" : "#eeeeee";
-    const QString hover = dark ? "#414141" : "#e8f2fb";
+    const QString border = dark ? "#36485e" : "#b8b8b8";
+    const QString activeBorder = dark ? "#35dbc1" : "#0078d7";
+    const QString header = dark ? "#223348" : "#eeeeee";
+    const QString hover = dark ? "#263e52" : "#e8f2fb";
     return QString(
         "QToolTip { border: 1px solid %1; padding: 3px; }"
         "QTreeView#CommanderTable, QTableView#CommanderTable {"
@@ -80,6 +80,10 @@ QString applicationStyleSheet(bool dark)
         "QGroupBox#CommanderPane::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }"
         "QLineEdit#CommanderPath { padding: 3px 5px; }"
         "QLabel#CommanderMarkStatus { padding: 2px 4px; }"
+        "QTabBar::tab { padding: 5px 9px; border-bottom: 2px solid %1; }"
+        "QTabBar::tab:selected { border-bottom-color: %3; background: %5; }"
+        "QTreeView#CommanderTable::item { padding: 3px 0; }"
+        "QProgressBar::chunk { background-color: palette(highlight); }"
         "QMdiArea { background: palette(window); }"
         "QProgressBar { text-align: center; }"
         "QMenu::separator { height: 1px; margin: 4px 8px; background: %1; }")
@@ -94,7 +98,7 @@ QString applicationStyleSheet(bool dark)
 ThemeManager::Theme ThemeManager::storedTheme()
 {
     QSettings settings("Exetelek", "Velocity");
-    return themeFromName(settings.value("Appearance/Theme", "System").toString());
+    return themeFromName(settings.value("Appearance/Theme", "Dark").toString());
 }
 
 QString ThemeManager::themeName(Theme theme)

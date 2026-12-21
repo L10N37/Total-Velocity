@@ -15,9 +15,9 @@ CONFIG += c++20
 win32:UI_DIR = ../Velocity
 
 # application version
-VERSION = 0.3.3.0
+VERSION = 1.0.0.0
 DEFINES += VERSION=\\\"$$VERSION\\\"
-DEFINES += APP_VERSION=\\\"0.3.3-alpha\\\"
+DEFINES += APP_VERSION=\\\"1.0.0-rc.1\\\"
 
 # linking against botan (and adding to include path)
 win32 {
@@ -37,7 +37,6 @@ macx {
 else:unix {
     PLATFORM_BUILD_NAME = Unix
     INCLUDEPATH += /usr/include/botan-3
-    LIBS += /usr/lib/libbotan-3.so.0
 }
 
 # linking against XboxInternals (and adding to include path)
@@ -52,6 +51,7 @@ CONFIG(debug, debug|release) {
 }
 
 
+unix:!macx: LIBS += -lbotan-3
 SOURCES += main.cpp \
     mainwindow.cpp \
     packageviewer.cpp \
@@ -213,3 +213,4 @@ RESOURCES += \
 
 DISTFILES += \
     total-velocity.manifest
+SOURCES += workspace.cpp

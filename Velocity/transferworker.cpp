@@ -1,3 +1,5 @@
+#include <QTemporaryDir>
+#include <QCryptographicHash>
 #include "transferworker.h"
 
 #include <QDir>
@@ -86,6 +88,11 @@ void TransferWorker::run()
             {
                 if (copied)
                     completedBytes += item.size;
+                else {
+                    totalBytes-=item.size;
+                    progressSamples.clear();
+                    emit itemSkipped(item.relativePath);
+                }
                 completedFiles++;
                 emit currentFileProgressChanged(item.size, item.size);
             }
@@ -182,13 +189,25 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
         return true;
     }
 
-    const QFileInfo source(item.localPath);
+    QTemporaryDir staging;
+    QFile temp(staging.filePath("descriptor"));
+    QString path = item.localPath;
+    if (!item.rewritten.isNull()) {
+        if (!staging.isValid() || !temp.open(QIODevice::WriteOnly) || temp.write(item.rewritten)!=item.rewritten.size() || !temp.flush())
+            throw std::string("Cannot stage updated references");
+        path=temp.fileName();
+        temp.close();
+    }
+    const QFileInfo source(path);
+    const QString targetName=relative.section('/',-1);
+    if (source.size()!=static_cast<qint64>(item.size))
+        throw std::string("Source size changed after planning.");
     if (!source.exists() || !source.isFile())
         throw std::string("Transfer: Local source file no longer exists: ") + item.localPath.toStdString();
     if (item.size >= 0x100000000ULL)
         throw std::string("Transfer: FATX files must be smaller than 4 GiB: ") + item.localPath.toStdString();
-    if (!FatxDrive::ValidFileName(source.fileName().toStdString()))
-        throw std::string("Transfer: FATX-invalid filename: ") + source.fileName().toStdString();
+    if (!FatxDrive::ValidFileName(targetName.toStdString()))
+        throw std::string("Transfer: FATX-invalid filename: ") + targetName.toStdString();
 
     const int slash = relative.lastIndexOf('/');
     const QString parentRelative = slash < 0 ? QString() : relative.left(slash);
@@ -200,15 +219,15 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
         throw std::string("Transfer: Could not create FATX destination path: ") + parentPath.toStdString();
 
     FatxFileEntry *existing = drive->GetFileEntry(
-            (parentPath + "\\" + source.fileName()).toStdString());
+            (parentPath + "\\" + targetName).toStdString());
     if (existing)
     {
         if (existing->fileAttributes & FatxDirectory)
             throw std::string("Transfer: A directory already uses the destination filename: ") +
-                    source.fileName().toStdString();
+                    targetName.toStdString();
 
         const VelocityOverwriteDecision decision = askOverwrite(item.localPath,
-                parentPath + "\\" + source.fileName(), false);
+                parentPath + "\\" + targetName, false);
         if (decision == VelocityOverwriteDecision::Cancel)
         {
             requestCancel();
@@ -218,14 +237,38 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
             return false;
 
         FatxIO destination = drive->GetFatxIO(existing);
-        destination.ReplaceFile(item.localPath.toStdString(), backendProgress, this);
+        destination.ReplaceFile(path.toStdString(), backendProgress, this);
     }
     else
     {
-        drive->InjectFile(destinationParent, source.fileName().toStdString(),
-                item.localPath.toStdString(), backendProgress, this);
+        drive->InjectFile(destinationParent, targetName.toStdString(),
+                path.toStdString(), backendProgress, this);
+    }
+    if (item.verify) {
+        auto *written=drive->GetFileEntry(fatxDestinationPath(relative).toStdString());
+        verifyCopy(written,path);
     }
     return true;
+}
+
+void TransferWorker::verifyCopy(FatxFileEntry *entry,const QString &path)
+{
+    QFile local(path);
+    if (!entry || !local.open(QIODevice::ReadOnly) || local.size()!=entry->fileSize)
+        throw std::string("Cannot verify transfer or sizes differ.");
+    emit currentItemChanged("Verifying SHA-256: "+path);
+    QCryptographicHash pc(QCryptographicHash::Sha256), xbox(QCryptographicHash::Sha256);
+    auto input=drive->GetFatxIO(entry);
+    QByteArray chunk(1024*1024,Qt::Uninitialized);
+    for (quint64 left=entry->fileSize; left;) {
+        auto n=qMin<quint64>(left,chunk.size());
+        if (local.read(chunk.data(),n)!=qint64(n)) throw std::string("Short read verifying PC file");
+        pc.addData(QByteArrayView(chunk.constData(),n));
+        input.ReadBytes(reinterpret_cast<BYTE*>(chunk.data()),n);
+        xbox.addData(QByteArrayView(chunk.constData(),n));
+        left-=n;
+    }
+    if (pc.result()!=xbox.result()) throw std::string("SHA-256 verification failed.");
 }
 
 bool TransferWorker::copyFatxItemToLocal(const VelocityTransferItem &item)
@@ -255,6 +298,8 @@ bool TransferWorker::copyFatxItemToLocal(const VelocityTransferItem &item)
         }
         if (decision == VelocityOverwriteDecision::Skip)
             return false;
+    }
+    {
         // Keep the PC original until the entire file has been extracted.
         QSaveFile output(destination);
         output.setDirectWriteFallback(false);
@@ -274,12 +319,9 @@ bool TransferWorker::copyFatxItemToLocal(const VelocityTransferItem &item)
         }
         if (!output.commit())
             throw output.errorString().toStdString();
+        if (item.verify) verifyCopy(item.fatxEntry,destination);
         return true;
     }
-
-    FatxIO source = drive->GetFatxIO(item.fatxEntry);
-    source.SaveFile(destination.toStdString(), backendProgress, this);
-    return true;
 }
 
 QString TransferWorker::fatxDestinationPath(const QString &relativePath) const

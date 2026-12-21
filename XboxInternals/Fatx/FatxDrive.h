@@ -55,6 +55,7 @@ public:
     void ReplaceSecurityBlob(std::string path);
 
     // create a new file
+    void MoveEntry(FatxFileEntry *source, FatxFileEntry *target);
     void CreateFileX(FatxFileEntry *parent, std::string name);
 
     // Writes the a folder named 'folderName', in the 'parent' folder

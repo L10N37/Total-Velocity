@@ -393,6 +393,19 @@ void FatxIO::WriteEntryToDisk(std::vector<DWORD> *clusterChain)
 
 void FatxIO::ReplaceFile(std::string sourcePath, void (*progress)(void *, DWORD, DWORD), void *arg)
 {
+    replaceData(sourcePath,progress,arg,nullptr);
+}
+
+void FatxIO::CopyFrom(FatxIO &input)
+{
+    if(device==input.device || (input.entry->fileAttributes & FatxDirectory))
+        throw std::string("Expected a file on a different disk.");
+    if(input.entry->fileSize) input.SetPosition(0);
+    replaceData({},nullptr,nullptr,&input);
+}
+
+void FatxIO::replaceData(std::string sourcePath, void (*progress)(void *, DWORD, DWORD), void *arg, FatxIO *input)
+{
     // Never resize a live chain in place. A failed copy must not point the
     // original name at an incomplete file or release any of its clusters.
     Partition *part = entry->partition;
@@ -402,12 +415,17 @@ void FatxIO::ReplaceFile(std::string sourcePath, void (*progress)(void *, DWORD,
             unit > 0x100000 || (part->clusterEntrySize != FAT16 && part->clusterEntrySize != FAT32))
         throw std::string("FATX: Invalid replacement target.");
 
-    std::ifstream source(std::filesystem::u8path(sourcePath), std::ios::binary | std::ios::ate);
-    const auto length = source.tellg();
-    if (!source || length < 0 || static_cast<UINT64>(length) >= 0x100000000ULL)
-        throw std::string("FATX: Cannot read source or file is at least 4 GiB.");
-    source.seekg(0);
-    const DWORD size = static_cast<DWORD>(length);
+    std::ifstream source;
+    DWORD size;
+    if(input) size=input->entry->fileSize;
+    else {
+        source.open(std::filesystem::u8path(sourcePath),std::ios::binary | std::ios::ate);
+        const auto length=source.tellg();
+        if(!source || length<0 || static_cast<UINT64>(length)>=0x100000000ULL)
+            throw std::string("FATX: Cannot read source or file is at least 4 GiB.");
+        source.seekg(0);
+        size=static_cast<DWORD>(length);
+    }
     const DWORD count = (static_cast<UINT64>(size) + unit - 1) / unit;
     const UINT64 sector = DOWN_TO_NEAREST_SECTOR(entry->address);
     const DWORD offset = entry->address - sector;
@@ -478,7 +496,8 @@ void FatxIO::ReplaceFile(std::string sourcePath, void (*progress)(void *, DWORD,
                     ++i;
                 }
                 const DWORD bytes = (std::min)(remaining, span);
-                if (!source.read(reinterpret_cast<char*>(data), bytes))
+                if(input) input->ReadBytes(data,bytes);
+                else if (!source.read(reinterpret_cast<char*>(data), bytes))
                     throw std::string("FATX: Source read failed before replacement.");
                 const DWORD padded = (bytes + 511u) & ~511u;
                 memset(data + bytes, 0, padded - bytes);
@@ -494,7 +513,7 @@ void FatxIO::ReplaceFile(std::string sourcePath, void (*progress)(void *, DWORD,
                     progress(arg, i, count);
             }
         }
-        if (source.peek() != std::char_traits<char>::eof() || source.bad())
+        if (!input && (source.peek() != std::char_traits<char>::eof() || source.bad()))
             throw std::string("FATX: Source changed during replacement.");
         if (count)
         {

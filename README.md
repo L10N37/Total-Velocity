@@ -1,10 +1,26 @@
 # Total Velocity
+**V1 release candidate · Developed by VajskiDs Consoles**
+
+The Donate tab opens PayPal in your browser for optional AUD donations to **foxea88@gmail.com**. Total Velocity retains the original Velocity credits and licence.
+
+## Working with the V1 candidate
+
+Use disposable images or backed-up test disks for evaluation. The Windows candidate workflow builds a portable ZIP, runs disk image and update tests, and uploads a build artifact. It has no release publishing step.
+
+- Use Ctrl+T and Ctrl+W for tabs, Ctrl+F to filter a pane, Alt+F7 to search recursively and the star to save a location. Tab changes panes. Right-click column headings to choose columns.
+- F3 previews text or binary files. F4 edits UTF-8 text up to 1 MiB and saves a local backup before changing Xbox files. F5 copies across panes. F6 moves within a filesystem. F7 creates a folder and F8 deletes. Ctrl+M previews a batch rename. Ctrl+C and Ctrl+V copy between panes. Ctrl+X and Ctrl+V move within a filesystem.
+- PC to Xbox copies preview FATX name changes and rewrite supported GDI, CUE and M3U references in the outgoing data. Include all tracks together. Conversion logs are in the application data folder. Batch Rename is separate and does not rewrite references.
+- Use Tools to enable SHA-256 verification. During an upload, add more PC items and drag them into order. Review the next batch after completion. Transfer history can replay the last pending upload into a confirmed destination. Existing files prompt again. A new upload replaces that pending list. The device cursor remains exclusive while transferring.
+- Compare checks file names and sizes in the two current folders. It offers one-way copies of missing files. Duplicate candidates need content verification. Save manager mirrors the selected save below the current PC folder and can restore it over an existing save from that same location.
+- Xbox transfer copies selected items directly to a second device. It refuses top-level conflicts. Moves within a FATX partition require an available directory record. Avoid interrupting power during writes. A move spans two directory records and is not power-failure atomic.
+- Integrity reports allocation and fragmentation without repairing or deleting anything. Unaccounted clusters can include reserved space. Windows health counters depend on the storage driver. On Linux use a smartctl JSON report.
+
 
 **Total Commander-style file management for Xbox 360 FATX storage.**
 
 ![Total Velocity dual-pane storage manager](images/screenshot1.png)
 
-Current release: **0.3.3-alpha**
+Previous public release: **0.3.3-alpha**
 
 Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
 

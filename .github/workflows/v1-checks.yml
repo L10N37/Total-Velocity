@@ -1,0 +1,63 @@
+name: Check Total Velocity v1 candidate
+on:
+  push:
+    branches: [v1-workspace]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install UCRT64 toolchain
+        shell: pwsh
+        run: |
+          $env:MSYSTEM = 'UCRT64'
+          $bash = 'C:\msys64\usr\bin\bash.exe'
+          & $bash -lc 'pacman -Syu --noconfirm'
+          & $bash -lc 'pacman -Syu --noconfirm'
+          if ($LASTEXITCODE) { throw 'MSYS2 upgrade failed' }
+          & $bash -lc 'pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-libbotan'
+      - name: Build and package
+        shell: pwsh
+        run: |
+          .\build_windows.ps1 -Jobs 4
+          .\package-release.ps1
+          Expand-Archive .\Total-Velocity-v1.0.0-rc.1-windows-x64.zip verify
+          foreach ($file in 'Total-Velocity.exe','XboxInternals.dll','Qt6Core.dll','platforms\qwindows.dll') {
+            if (!(Test-Path "verify\release\$file")) { throw "Missing $file" }
+          }
+      - name: Exercise FATX overwrites on disposable disk images
+        shell: pwsh
+        run: |
+          $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+          Copy-Item -Recurse verify/release disk-tests
+          g++ -std=c++20 -O2 -I./XboxInternals -IC:/msys64/ucrt64/include/qt6 -IC:/msys64/ucrt64/include/botan-3 tests/fatx-overwrite.cpp -L./XboxInternals/build/XboxInternals-Win/release -lXboxInternals -lQt6Core -o disk-tests/check-overwrite.exe
+          if ($LASTEXITCODE) { throw "Regression harness compilation failed" }
+          Push-Location disk-tests
+          .\check-overwrite.exe
+          if ($LASTEXITCODE) { throw "Disk image checks failed" }
+          Pop-Location
+          foreach ($test in 'fatx-workspace','copyplan') {
+            $include = 'C:/msys64/ucrt64/include/qt6'
+            g++ -std=c++20 -O2 '-DAPP_VERSION="1.0.0-rc.1"' -I./XboxInternals -I./Velocity "-I$include" "-I$include/QtCore" "-I$include/QtGui" "-I$include/QtWidgets" -IC:/msys64/ucrt64/include/botan-3 "tests/$test.cpp" -L./XboxInternals/build/XboxInternals-Win/release -lXboxInternals -lQt6Widgets -lQt6Gui -lQt6Core -o "disk-tests/$test.exe"
+            if ($LASTEXITCODE) { throw "$test compilation failed" }
+            Push-Location disk-tests
+            & ".\$test.exe"
+            if ($LASTEXITCODE) { throw "$test checks failed" }
+            Pop-Location
+          }
+      - name: Test in-place update with both installers
+        shell: powershell
+        run: .\tests\windows-update.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Total-Velocity-v1.0.0-rc.1-windows-x64
+          path: Total-Velocity-v1.0.0-rc.1-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0

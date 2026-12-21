@@ -1,3 +1,11 @@
+#include <unordered_set>
+#include <string>
+#include <cstring>
+static bool sameName(std::string a, std::string b) {
+    for (auto *s : {&a,&b})
+        for (char &c : *s) if (c>='A' && c<='Z') c+='a'-'A';
+    return a==b;
+}
 /* Most parts of this class were originally developed by Lander Griffith (https://github.com/landr0id/).
    Much of his code is used throughout this class or very slightly modified */
 
@@ -235,7 +243,7 @@ FatxFileEntry* FatxDrive::createFileEntry(FatxFileEntry *parent, FatxFileEntry *
     GetChildFileEntries(parent);
 
     for (size_t i = 0; i < parent->cachedFiles.size(); i++)
-        if (parent->cachedFiles.at(i).name == newEntry->name)
+        if (sameName(parent->cachedFiles.at(i).name, newEntry->name))
         {
             // if it's deleted, it's okay!
             if (parent->cachedFiles.at(i).nameLen != FATX_ENTRY_DELETED)
@@ -258,7 +266,7 @@ FatxFileEntry* FatxDrive::createFileEntry(FatxFileEntry *parent, FatxFileEntry *
         FatxIO parentIO = GetFatxIO(parent);
 
         parent->fileSize = parent->cachedFiles.size() * FATX_ENTRY_SIZE;
-        if (parent->clusterChain.size() < 1 || parent->fileSize >= parent->partition->clusterSize)
+        if (parent->clusterChain.size() < 1 || parent->fileSize >= parent->partition->clusterSize * parent->clusterChain.size())
         {
             parentIO.AllocateMemory(FATX_ENTRY_SIZE);
             parentIO.SetPosition(parent->fileSize);
@@ -407,6 +415,7 @@ void FatxDrive::GetChildFileEntries(FatxFileEntry *entry, void(*progress)(void*,
     if (entry->clusterChain.size() == 0)
         ReadClusterChain(entry);
 
+    entry->cachedFiles.clear();
     // find out how many entries are in a single cluster
     DWORD entriesInCluster = entry->partition->clusterSize / FATX_ENTRY_SIZE;
 
@@ -433,6 +442,8 @@ void FatxDrive::GetChildFileEntries(FatxFileEntry *entry, void(*progress)(void*,
                 break;
             }
 
+            if (newEntry.nameLen > FATX_ENTRY_MAX_NAME_LENGTH && newEntry.nameLen != FATX_ENTRY_DELETED)
+                throw std::string("Invalid FATX directory name length.");
             // calcualte the address
             newEntry.address = posCur + (x * 0x40);
 
@@ -501,8 +512,13 @@ void FatxDrive::ReadClusterChain(FatxFileEntry *entry)
     // start with the starting cluster
     DWORD previousCluster = entry->startingCluster;
 
+    std::unordered_set<DWORD> seen;
     while (previousCluster != lastCluster && previousCluster != availableCluster)
     {
+        if (previousCluster >= entry->partition->clusterCount || !seen.insert(previousCluster).second) {
+            entry->clusterChain.clear();
+            throw std::string("Invalid or cyclic FATX chain.");
+        }
         // add it to the cluster chain
         entry->clusterChain.push_back(previousCluster);
 
@@ -1077,7 +1093,7 @@ bool FatxDrive::FileExists(FatxFileEntry *folder, std::string fileName, bool che
     for (size_t i = 0; i < folder->cachedFiles.size(); i++)
     {
         // there's a better way to do this, but...
-        if (folder->cachedFiles.at(i).name == fileName)
+        if (sameName(folder->cachedFiles.at(i).name, fileName))
         {
             if (folder->cachedFiles.at(i).nameLen == FATX_ENTRY_DELETED)
             {
@@ -1112,7 +1128,7 @@ FatxFileEntry* FatxDrive::GetFileEntry(std::string filePath)
     Partition *part = NULL;
     for (DWORD i = 0; i < partitions.size(); i++)
     {
-        if (partitions.at(i)->name == partitionName)
+        if (sameName(partitions.at(i)->name, partitionName))
         {
             part = partitions.at(i);
             break;
@@ -1141,7 +1157,7 @@ FatxFileEntry* FatxDrive::GetFileEntry(std::string filePath)
         FatxFileEntry *foundEntry = NULL;
         for (DWORD i = 0; i < parent->cachedFiles.size(); i++)
         {
-            if (parent->cachedFiles.at(i).name == fileName &&
+            if (sameName(parent->cachedFiles.at(i).name, fileName) &&
                     parent->cachedFiles.at(i).nameLen != FATX_ENTRY_DELETED)
             {
                 foundEntry = &parent->cachedFiles.at(i);
@@ -1192,7 +1208,7 @@ void FatxDrive::SetDriveName(std::wstring name)
 
 bool FatxDrive::ValidFileName(std::string fileName)
 {
-    if (fileName.size() > FATX_ENTRY_MAX_NAME_LENGTH)
+    if (fileName.empty() || fileName.size() > FATX_ENTRY_MAX_NAME_LENGTH)
         return false;
 
     for (DWORD i = 0; i < fileName.size(); i++)
@@ -1200,4 +1216,65 @@ bool FatxDrive::ValidFileName(std::string fileName)
             return false;
 
     return true;
+}
+
+// Relocate a directory record without allocating or freeing file clusters.
+// Never grow a directory here. A full destination requires a separate copy.
+void FatxDrive::MoveEntry(FatxFileEntry *source, FatxFileEntry *target)
+{
+    if (!source || !target || source->partition!=target->partition ||
+        source==&source->partition->root || source->address<0 ||
+        !(target->fileAttributes & FatxDirectory) || source->nameLen==FATX_ENTRY_DELETED)
+        throw std::string("Select an item and another folder on the same partition.");
+    auto from=source->path+source->name+"\\";
+    auto to=target->path+target->name+"\\";
+    if (sameName(to.substr(0,from.size()),from) || sameName(source->path,to) ||
+        FileExists(target,source->name))
+        throw std::string("Invalid destination or name already in use.");
+    auto count=target->cachedFiles.size();
+    auto perCluster=target->partition->clusterSize/FATX_ENTRY_SIZE;
+    auto capacity=target->clusterChain.size()*perCluster;
+    auto address=[&](size_t index) {
+        return FatxIO::ClusterToOffset(target->partition,target->clusterChain.at(index/perCluster))
+            + (index%perCluster)*FATX_ENTRY_SIZE;
+    };
+    size_t slot=0;
+    while(slot<count && target->cachedFiles[slot].nameLen!=FATX_ENTRY_DELETED) ++slot;
+    if(slot>=capacity) throw std::string("No free directory record.");
+    auto dest=address(slot);
+    if (slot==count && slot+1<capacity) {
+        io->SetPosition(address(slot+1));
+        BYTE marker=io->ReadByte();
+        if(marker && marker!=0xff) throw std::string("No safe end marker after new directory record.");
+    }
+    BYTE old[64], blank[64], removed[64];
+    auto src=source->address;
+    io->SetPosition(src); io->ReadBytes(old,64);
+    io->SetPosition(dest); io->ReadBytes(blank,64);
+    if (dest==UINT64(src) || old[0]!=source->name.size() || old[0]>42 ||
+        memcmp(old+2,source->name.data(),old[0]) ||
+        (slot<count ? blank[0]!=FATX_ENTRY_DELETED : blank[0]!=0 && blank[0]!=255))
+        throw std::string("Folder changed. Reload the device.");
+    io->SetPosition(src+44);
+    if(io->ReadDword()!=source->startingCluster) throw std::string("Source changed.");
+    memcpy(removed,old,64);
+    removed[0]=FATX_ENTRY_DELETED;
+    auto write=[&](UINT64 pos,BYTE *record) {
+        io->SetPosition(pos); io->WriteBytes(record,64); io->Flush();
+        BYTE check[64];
+        io->SetPosition(pos); io->ReadBytes(check,64);
+        if(memcmp(record,check,64)) throw std::string("Could not verify directory record.");
+    };
+    bool copied=false;
+    try {
+        write(dest,old); copied=true;
+        write(src,removed);
+    } catch (...) {
+        if(copied) write(src,old);
+        write(dest,blank);
+        throw;
+    }
+    auto &root=target->partition->root;
+    root.readDirectories=false;
+    root.cachedFiles.clear();
 }

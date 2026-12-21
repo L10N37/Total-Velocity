@@ -21,7 +21,7 @@
   </property>
   <property name="windowIcon">
    <iconset resource="Resources.qrc">
-    <normaloff>:/Images/Leaner24.png</normaloff>:/Images/Leaner24.png</iconset>
+    <normaloff>:/Images/TotalVelocity.png</normaloff>:/Images/TotalVelocity.png</iconset>
   </property>
   <widget class="QWidget" name="centralWidget">
    <layout class="QGridLayout" name="gridLayout">

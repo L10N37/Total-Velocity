@@ -65,6 +65,8 @@ public:
     void ReplaceFile(std::string sourcePath, void(*progress)(void*, DWORD, DWORD) = NULL,
             void *arg = NULL);
 
+    void CopyFrom(FatxIO &input);
+
     // convert a cluster to an offset
     static UINT64 ClusterToOffset(Partition *part, DWORD cluster);
 
@@ -80,6 +82,7 @@ public:
             bool includeNonConsec = false);
 
 private:
+    void replaceData(std::string path, void(*progress)(void*, DWORD, DWORD), void *arg, FatxIO *input);
     friend class FatxDrive;
     void WriteNewFile(std::string sourcePath, void (*progress)(void *, DWORD, DWORD), void *arg);
     // find count amount of free custers

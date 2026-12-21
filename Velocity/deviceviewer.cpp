@@ -1,3 +1,6 @@
+#include <QProgressBar>
+#include <QTabBar>
+#include <QSettings>
 #include "deviceviewer.h"
 
 #include "commanderitemdelegate.h"
@@ -96,7 +99,7 @@ DeviceViewer::~DeviceViewer()
 void DeviceViewer::buildUi()
 {
     setWindowTitle("Total Velocity Storage Manager");
-    setWindowIcon(QIcon(":/Images/Leaner.png"));
+    setWindowIcon(QIcon(":/Images/TotalVelocity.png"));
     resize(1320, 760);
     setMinimumSize(1000, 600);
 
@@ -106,10 +109,12 @@ void DeviceViewer::buildUi()
     deviceCombo = new QComboBox(this);
     deviceCombo->setMinimumWidth(210);
     deviceBar->addWidget(deviceCombo);
-    auto *reloadDevices = new QPushButton("Reload Devices", this);
+    auto *reloadDevices = new QPushButton("Reload", this);
+    reloadDevices->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    reloadDevices->setToolTip("Scan for Xbox disks");
     reloadDevices->setObjectName("reloadDevicesButton");
     deviceBar->addWidget(reloadDevices);
-    formatDriveButton = new QPushButton("Erase / Format Drive", this);
+    formatDriveButton = new QPushButton("Format…", this);
     formatDriveButton->setToolTip("Safely erase a selected non-system disk and create an RGH/JTAG Xbox 360 XTAF layout");
     deviceBar->addWidget(formatDriveButton);
     deviceBar->addSpacing(18);
@@ -140,17 +145,17 @@ void DeviceViewer::buildUi()
 
     auto *commandBar = new QHBoxLayout();
     commandBar->addStretch();
-    copyToFatxButton = new QPushButton("F5  Copy PC  →  Xbox", this);
+    copyToFatxButton = new QPushButton("F5  PC → Xbox", this);
     copyToFatxButton->setToolTip("Copy selected PC files to the current Xbox folder (F5)");
-    copyToLocalButton = new QPushButton("F5  Copy Xbox  →  PC", this);
+    copyToLocalButton = new QPushButton("F5  Xbox → PC", this);
     copyToLocalButton->setToolTip("Copy selected Xbox files to the current PC folder (F5)");
     commandBar->addWidget(copyToFatxButton);
     commandBar->addWidget(copyToLocalButton);
-    auto *selectionHelp = new QLabel(
-            "Right-click: mark red    |    Hold right-click: menu    |    Space/Insert: mark", this);
-    selectionHelp->setAlignment(Qt::AlignCenter);
-    commandBar->addWidget(selectionHelp);
+    setupCommands(commandBar);
     commandBar->addStretch();
+    auto *hint=new QLabel("Right-click to mark   •   Hold for menu   •   Tab changes pane   •   Ctrl+T opens tab   •   Ctrl+R refreshes");
+    hint->setAlignment(Qt::AlignCenter);
+    mainLayout->addWidget(hint);
     mainLayout->addLayout(commandBar);
 
     auto *footer = new QHBoxLayout();
@@ -162,10 +167,11 @@ void DeviceViewer::buildUi()
     auto *f5 = new QShortcut(QKeySequence(Qt::Key_F5), this);
     f5->setContext(Qt::WidgetWithChildrenShortcut);
     connect(f5, &QShortcut::activated, this, &DeviceViewer::copyActivePane);
-    auto *deleteShortcut = new QShortcut(QKeySequence(Qt::Key_Delete), this);
+    auto *deleteShortcut = new QShortcut(QKeySequence(Qt::Key_Delete), localView);
+    connect(new QShortcut(QKeySequence(Qt::Key_Delete),fatxView), &QShortcut::activated,this,&DeviceViewer::deleteActivePaneSelection);
     deleteShortcut->setContext(Qt::WidgetWithChildrenShortcut);
     connect(deleteShortcut, &QShortcut::activated, this, &DeviceViewer::deleteActivePaneSelection);
-    auto *refreshShortcut = new QShortcut(QKeySequence::Refresh, this);
+    auto *refreshShortcut = new QShortcut(QKeySequence("Ctrl+R"), this);
     refreshShortcut->setContext(Qt::WidgetWithChildrenShortcut);
     connect(refreshShortcut, &QShortcut::activated, this, [this]() {
         activePane == ActivePane::Local ? refreshLocal() : refreshFatx(true);
@@ -230,7 +236,21 @@ QWidget *DeviceViewer::buildLocalPane()
     layout->addWidget(localView, 1);
     localMarkLabel = new QLabel("Marked: 0 items", group);
     localMarkLabel->setObjectName("CommanderMarkStatus");
-    layout->addWidget(localMarkLabel);
+    auto *bottom=new QHBoxLayout;
+    bottom->addWidget(localMarkLabel,1);
+    usage[0]=new QProgressBar;
+    usage[0]->setRange(0,100);
+    usage[0]->setMaximumWidth(205);
+    bottom->addWidget(usage[0]);
+    layout->addLayout(bottom);
+    addNavigation(true,layout);
+    for (auto *b : { localBackButton, localForwardButton, localUpButton, refresh }) {
+        b->setToolTip(b->text());
+        b->setIcon(style()->standardIcon(b==localBackButton?QStyle::SP_ArrowBack:
+            b==localForwardButton?QStyle::SP_ArrowForward:b==localUpButton?QStyle::SP_ArrowUp:QStyle::SP_BrowserReload));
+        b->setText({});
+        b->setMinimumWidth(30);
+    }
     return group;
 }
 
@@ -283,7 +303,21 @@ QWidget *DeviceViewer::buildFatxPane()
     layout->addWidget(fatxView, 1);
     fatxMarkLabel = new QLabel("Marked: 0 items", group);
     fatxMarkLabel->setObjectName("CommanderMarkStatus");
-    layout->addWidget(fatxMarkLabel);
+    auto *bottom=new QHBoxLayout;
+    bottom->addWidget(fatxMarkLabel,1);
+    usage[1]=new QProgressBar;
+    usage[1]->setRange(0,100);
+    usage[1]->setMaximumWidth(205);
+    bottom->addWidget(usage[1]);
+    layout->addLayout(bottom);
+    addNavigation(false,layout);
+    for (auto *b : { fatxBackButton, fatxForwardButton, fatxUpButton, refresh }) {
+        b->setToolTip(b->text());
+        b->setIcon(style()->standardIcon(b==fatxBackButton?QStyle::SP_ArrowBack:
+            b==fatxForwardButton?QStyle::SP_ArrowForward:b==fatxUpButton?QStyle::SP_ArrowUp:QStyle::SP_BrowserReload));
+        b->setText({});
+        b->setMinimumWidth(30);
+    }
     return group;
 }
 
@@ -397,6 +431,20 @@ bool DeviceViewer::eventFilter(QObject *watched, QEvent *event)
     if ((localObject || fatxObject) && event->type() == QEvent::KeyPress)
     {
         auto *key = static_cast<QKeyEvent*>(event);
+        auto p=localObject?0:1;
+        if (key->modifiers()==Qt::ControlModifier) {
+            if(key->key()==Qt::Key_C || key->key()==Qt::Key_X) { captureSelection(key->key()==Qt::Key_X); return true; }
+            if(key->key()==Qt::Key_V) { pasteSelection(); return true; }
+            if (key->key()==Qt::Key_F) { filters[p]->setFocus(); filters[p]->selectAll(); return true; }
+            if (key->key()==Qt::Key_T) {
+                auto *bar=tabs[p];
+                int n=bar->addTab(bar->tabText(bar->currentIndex()));
+                bar->setTabData(n,bar->tabData(bar->currentIndex()));
+                bar->setCurrentIndex(n); return true;
+            }
+            if (key->key()==Qt::Key_W) { if (tabs[p]->count()>1) tabs[p]->removeTab(tabs[p]->currentIndex()); return true; }
+        }
+        if(key->key()==Qt::Key_Tab) { if (localObject) fatxView->setFocus(); else localView->setFocus(); return true; }
         if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) &&
                 key->modifiers() == Qt::NoModifier)
         {
@@ -560,9 +608,11 @@ void DeviceViewer::navigateLocal(const QString &path, bool addHistory)
         localMarks.clear();
         updateMarkStatus();
     }
+    filters[0]->clear();
     localModel->setRootPath(absolute);
     localView->setRootIndex(localModel->index(absolute));
     localPathEdit->setText(QDir::toNativeSeparators(absolute));
+    syncLocation(true);
     if (addHistory)
     {
         while (localHistory.size() > localHistoryIndex + 1)
@@ -605,7 +655,9 @@ void DeviceViewer::navigateFatx(const QString &path, bool addHistory)
         }
         loadFatxDirectory(entry);
     }
+    filters[1]->clear();
     currentFatxPath = cleaned;
+    syncLocation(false);
     fatxPathEdit->setText(cleaned + (cleaned.endsWith('\\') ? "" : "\\"));
     if (addHistory)
     {
@@ -622,6 +674,7 @@ void DeviceViewer::loadFatxRoot()
 {
     fatxView->clear();
     currentFatxDirectory = nullptr;
+    usage[1]->reset();
     if (!currentDrive)
         return;
     for (Partition *partition : currentDrive->GetPartitions())
@@ -666,12 +719,13 @@ void DeviceViewer::loadFatxDirectory(FatxFileEntry *directory)
             const MSTime modified = DWORDToMSTime(entry.lastWriteDate);
             const QDate date(modified.year, modified.month, modified.monthDay);
             if (date.isValid())
-                item->setText(3, date.toString(QLocale::system().dateFormat(QLocale::ShortFormat)));
+                item->setText(3, date.toString("yyyy-MM-dd")+" "+QTime(modified.hours,modified.minutes,modified.seconds).toString("HH:mm:ss"));
             item->setData(0, EntryRole, QVariant::fromValue(&entry));
             item->setData(0, DirectoryRole, isDirectory);
             item->setData(0, PathRole, entryPath(&entry));
         }
         fatxView->setSortingEnabled(true);
+        filterRows(false,filters[1]->text());
         QSet<QString> visiblePaths;
         for (int row = 0; row < fatxView->topLevelItemCount(); row++)
             visiblePaths.insert(cleanFatxPath(fatxView->topLevelItem(row)->data(0, PathRole).toString()));
@@ -723,6 +777,7 @@ void DeviceViewer::refreshLocal()
 
 void DeviceViewer::LoadDrives()
 {
+    held.clear();
     if (changingDevice)
         return;
     changingDevice = true;
@@ -960,7 +1015,7 @@ void DeviceViewer::markAllVisible()
         for (int row = 0; row < localModel->rowCount(root); row++)
         {
             const QString path = localPathForIndex(localModel->index(row, 0, root));
-            if (!path.isEmpty())
+            if (!localView->isRowHidden(row,root) && !path.isEmpty())
                 visible << path;
         }
         const bool allMarked = !visible.isEmpty() && std::all_of(visible.cbegin(), visible.cend(),
@@ -980,7 +1035,7 @@ void DeviceViewer::markAllVisible()
         for (int row = 0; row < fatxView->topLevelItemCount(); row++)
         {
             const QString path = cleanFatxPath(fatxView->topLevelItem(row)->data(0, PathRole).toString());
-            if (!path.isEmpty())
+            if (!fatxView->topLevelItem(row)->isHidden() && !path.isEmpty())
                 visible << path;
         }
         const bool allMarked = !visible.isEmpty() && std::all_of(visible.cbegin(), visible.cend(),
@@ -1094,6 +1149,10 @@ void DeviceViewer::updateSpaceLabel(Partition *partition)
     try
     {
         const UINT64 free = currentDrive->GetFreeMemory(partition);
+        if (partition->size) {
+            usage[1]->setValue(int(100.0*(partition->size-free)/partition->size));
+            usage[1]->setFormat(QString::fromStdString(ByteSizeToString(free))+" free");
+        }
         spaceLabel->setText(QString("%1 — %2 free of %3")
                 .arg(QString::fromStdString(partition->name),
                      QString::fromStdString(ByteSizeToString(free)),
@@ -1176,29 +1235,7 @@ void DeviceViewer::startLocalToFatx(const QStringList &paths)
         }
     }
 
-    QStringList invalid;
-    for (const VelocityTransferItem &item : items)
-    {
-        const QStringList components = QDir::fromNativeSeparators(item.relativePath).split('/', Qt::SkipEmptyParts);
-        for (const QString &component : components)
-        {
-            if (!FatxDrive::ValidFileName(component.toStdString()))
-            {
-                invalid << QString("Invalid FATX name: %1").arg(item.relativePath);
-                break;
-            }
-        }
-        if (!item.directory && item.size >= 0x100000000ULL)
-            invalid << QString("File is 4 GiB or larger: %1").arg(item.relativePath);
-        if (invalid.size() >= 12)
-            break;
-    }
-    if (!invalid.isEmpty())
-    {
-        QMessageBox::warning(this, "FATX preflight failed",
-                "Nothing was copied. Fix these items first:\n\n" + invalid.join('\n'));
-        return;
-    }
+    if (!reviewPlan(items)) return;
     startTransfer(VelocityTransferDirection::LocalToFatx, items);
 }
 
@@ -1220,6 +1257,7 @@ void DeviceViewer::startFatxToLocal(const QList<FatxFileEntry*> &entries)
         return;
     }
     QApplication::restoreOverrideCursor();
+    for (auto &i:items) i.verify=QSettings("VajskiDs Consoles","Total Velocity").value("verify",false).toBool();
     startTransfer(VelocityTransferDirection::FatxToLocal, items);
 }
 
@@ -1237,6 +1275,7 @@ void DeviceViewer::startTransfer(VelocityTransferDirection direction,
     // XboxInternals owns a single raw-device cursor. Keep every other Velocity window from
     // issuing drive I/O while the worker owns that device.
     dialog->setWindowModality(Qt::ApplicationModal);
+    connect(dialog,&TransferQueueDialog::continueQueue,this,&DeviceViewer::resumePending,Qt::QueuedConnection);
     connect(dialog, &TransferQueueDialog::transferCompleted, this, [this](bool changedDevice) {
         if (changedDevice)
             refreshFatx(false);
@@ -1541,7 +1580,7 @@ void DeviceViewer::showFormatTool()
     {
         if (QMessageBox::question(this, "Administrator access required",
                 "Formatting a physical disk requires Administrator access. Total Velocity will "
-                "restart elevated; reopen Device Viewer and click Erase / Format Drive.",
+                "restart elevated; reopen Device Viewer and click Format….",
                 QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Ok)
             return;
         if (WindowsElevation::relaunchElevated(QCoreApplication::arguments().mid(1)))
