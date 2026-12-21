@@ -1,0 +1,56 @@
+name: Publish Total Velocity 1.0 RC1
+on:
+  push:
+    branches: [publish-v1-rc1]
+    paths: ['.github/workflows/publish-v1-rc1.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: L10N37/Total-Velocity
+      TARGET: da742cbf313097b6e0496751206f53efe3373ed5
+      EXPECTED: bb0fbb5c6ce010e195aa6f51e3098cf6a01d317c843718e9a262a3a81b2ffdd9
+      TAG: v1.0.0-rc.1
+      ZIP: Total-Velocity-v1.0.0-rc.1-windows-x64.zip
+    steps:
+      - name: Verify the tested archive
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/50749282062" | jq -e --arg target "$TARGET" '.head_sha == $target and .conclusion == "success"'
+          gh run download 50749282062 --name Total-Velocity-v1.0.0-rc.1-windows-x64
+          echo "$EXPECTED  $ZIP" | sha256sum -c -
+          unzip -tq "$ZIP"
+      - name: Publish the release candidate and verify the attached archive
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          **Windows x64 release candidate · Developed by VajskiDs Consoles**
+
+          Download **Total-Velocity-v1.0.0-rc.1-windows-x64.zip** below. Extract it and open Total-Velocity.exe inside the release folder. For a manual update, close the app and copy the contents of that folder into your existing installation.
+
+          ## What's new
+
+          - Dual-pane workspace with tabs, favourites, breadcrumbs, filters, recursive search and folder sizes.
+          - FATX filename previews and destination-only fixes for supported GDI, CUE and playlist references.
+          - Queued uploads, speed graphs, SHA-256 verification and resume for matching files.
+          - Direct Xbox disk transfers, same-partition moves, save backups, an INI editor and read-only storage reports.
+          - Updated branding and an optional PayPal Donate tab.
+
+          ## Testing and precautions
+
+          [Windows checks](https://github.com/L10N37/Total-Velocity/actions/runs/50749282062) passed, including 30 overwrite and failure cases, disk-image moves and copies, a transfer round trip, and updater rollback.
+
+          **Physical Xbox HDD testing is still pending.** Back up important data before testing. Use a spare drive where possible and keep power connected during disk operations.
+          NOTES
+          printf '\nSHA-256 for the Windows ZIP\n\n    %s\n' "$EXPECTED" >> notes.md
+          gh release create "$TAG" "$ZIP" --target "$TARGET" --prerelease --title 'Total Velocity 1.0.0 RC1' --notes-file notes.md
+          gh api "repos/$GH_REPO/releases/tags/$TAG" | jq -e --arg f "$ZIP" --arg h "sha256:$EXPECTED" '.draft == false and .prerelease and any(.assets[]; .name == $f and .digest == $h)'
+          gh api "repos/$GH_REPO/commits/$TAG" | jq -e --arg t "$TARGET" '.sha == $t'
+          gh release download "$TAG" --pattern "$ZIP" --dir verified
+          echo "$EXPECTED  verified/$ZIP" | sha256sum -c -
+          gh release view "$TAG" --json url --jq .url
