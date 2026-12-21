@@ -145,6 +145,8 @@ void FatxDrive::processBootSector(Partition *part)
     part->freeClusterRanges.clear();
 
     // setup the root
+    part->root.fileSize=0;
+    part->root.nameLen=part->name.size();
     part->root.startingCluster = part->rootDirectoryCluster;
     part->root.readDirectories = false;
     part->root.name = part->name;
@@ -257,6 +259,8 @@ FatxFileEntry* FatxDrive::createFileEntry(FatxFileEntry *parent, FatxFileEntry *
             newEntry->address = parent->cachedFiles.at(i).address;
         }
 
+    // Reuse the cached slot as well as its disk record.
+    const bool reused=newEntry->address!=0;
     // set the name length
     newEntry->nameLen = newEntry->name.length();
 
@@ -287,6 +291,12 @@ FatxFileEntry* FatxDrive::createFileEntry(FatxFileEntry *parent, FatxFileEntry *
         childIO.AllocateMemory(fileSize);
     childIO.WriteEntryToDisk();
 
+    if(reused) {
+        for(auto &cached:parent->cachedFiles) if(cached.address==newEntry->address) {
+            cached=*newEntry;
+            return &cached;
+        }
+    }
     parent->cachedFiles.push_back(*newEntry);
     return &parent->cachedFiles.at(parent->cachedFiles.size() - 1);
 }
@@ -515,7 +525,7 @@ void FatxDrive::ReadClusterChain(FatxFileEntry *entry)
     std::unordered_set<DWORD> seen;
     while (previousCluster != lastCluster && previousCluster != availableCluster)
     {
-        if (previousCluster >= entry->partition->clusterCount || !seen.insert(previousCluster).second) {
+        if (previousCluster > entry->partition->clusterCount || !seen.insert(previousCluster).second) {
             entry->clusterChain.clear();
             throw std::string("Invalid or cyclic FATX chain.");
         }
@@ -1238,6 +1248,7 @@ void FatxDrive::MoveEntry(FatxFileEntry *source, FatxFileEntry *target)
         return FatxIO::ClusterToOffset(target->partition,target->clusterChain.at(index/perCluster))
             + (index%perCluster)*FATX_ENTRY_SIZE;
     };
+    if(count>capacity) throw std::string("Directory capacity mismatch. Reload disk.");
     size_t slot=0;
     while(slot<count && target->cachedFiles[slot].nameLen!=FATX_ENTRY_DELETED) ++slot;
     if(slot>=capacity) throw std::string("No free directory record.");

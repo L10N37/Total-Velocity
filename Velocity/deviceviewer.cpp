@@ -850,6 +850,10 @@ void DeviceViewer::selectDrive(int index)
 {
     if (changingDevice || index < 0 || index >= static_cast<int>(loadedDrives.size()))
         return;
+    if(currentDrive!=loadedDrives.at(index)) {
+        QSignalBlocker blocked(tabs[1]);
+        while(tabs[1]->count()>1) tabs[1]->removeTab(1);
+    }
     currentDrive = loadedDrives.at(index);
     fatxMarks.clear();
     updateMarkStatus();
@@ -1190,6 +1194,9 @@ void DeviceViewer::collectLocalPath(const QString &path, const QString &relative
 void DeviceViewer::collectFatxEntry(FatxFileEntry *entry, const QString &relativePath,
         QList<VelocityTransferItem> &items)
 {
+    if(relativePath.size()>1024 || entry->name=="." || entry->name==".." ||
+        entry->name.find_first_of("/\\:")!=std::string::npos)
+        throw std::string("Unsafe Xbox path or excessive depth.");
     VelocityTransferItem item;
     item.directory = (entry->fileAttributes & FatxDirectory) != 0;
     item.relativePath = QDir::fromNativeSeparators(relativePath);
@@ -1206,7 +1213,7 @@ void DeviceViewer::collectFatxEntry(FatxFileEntry *entry, const QString &relativ
     }
 }
 
-void DeviceViewer::startLocalToFatx(const QStringList &paths)
+void DeviceViewer::startLocalToFatx(const QStringList &paths,bool resume)
 {
     if (paths.isEmpty())
         return;
@@ -1236,6 +1243,7 @@ void DeviceViewer::startLocalToFatx(const QStringList &paths)
     }
 
     if (!reviewPlan(items)) return;
+    for(auto &item:items) item.resume=resume;
     startTransfer(VelocityTransferDirection::LocalToFatx, items);
 }
 
@@ -1430,8 +1438,11 @@ void DeviceViewer::renameFatxSelection()
     }
     try
     {
-        entry->name = name.toStdString();
         FatxIO io = currentDrive->GetFatxIO(entry);
+        entry->name = name.toStdString();
+        entry->nameLen = entry->name.size();
+        entry->cachedFiles.clear();
+        entry->readDirectories=false;
         io.WriteEntryToDisk();
         fatxMarks.clear();
         refreshFatx(false);

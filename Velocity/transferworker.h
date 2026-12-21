@@ -53,6 +53,7 @@ private:
     bool copyLocalItemToFatx(const VelocityTransferItem &item);
     bool copyFatxItemToLocal(const VelocityTransferItem &item);
     QString fatxDestinationPath(const QString &relativePath) const;
+    bool matches(FatxFileEntry *,const QString &);
     void verifyCopy(FatxFileEntry *,const QString &);
     void emitProgress(quint64 currentFileBytes = 0);
 

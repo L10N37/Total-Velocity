@@ -20,6 +20,7 @@ struct VelocityTransferItem
     quint64 size = 0;
     QByteArray rewritten;
     bool verify = false;
+    bool resume = false;
 };
 
 enum class VelocityOverwriteDecision

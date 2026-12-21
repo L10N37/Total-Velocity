@@ -121,7 +121,7 @@ private:
             QList<VelocityTransferItem> &items) const;
     void collectFatxEntry(FatxFileEntry *entry, const QString &relativePath,
             QList<VelocityTransferItem> &items);
-    void startLocalToFatx(const QStringList &paths);
+    void startLocalToFatx(const QStringList &paths,bool resume=false);
     void startFatxToLocal(const QList<FatxFileEntry*> &entries);
     void startTransfer(VelocityTransferDirection direction,
             const QList<VelocityTransferItem> &items);

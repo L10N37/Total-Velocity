@@ -1,4 +1,5 @@
 #include <QTemporaryDir>
+#include <memory>
 #include <QCryptographicHash>
 #include "transferworker.h"
 
@@ -189,11 +190,12 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
         return true;
     }
 
-    QTemporaryDir staging;
-    QFile temp(staging.filePath("descriptor"));
+    std::unique_ptr<QTemporaryDir> staging;
     QString path = item.localPath;
     if (!item.rewritten.isNull()) {
-        if (!staging.isValid() || !temp.open(QIODevice::WriteOnly) || temp.write(item.rewritten)!=item.rewritten.size() || !temp.flush())
+        staging=std::make_unique<QTemporaryDir>();
+        QFile temp(staging->filePath("descriptor"));
+        if (!staging->isValid() || !temp.open(QIODevice::WriteOnly) || temp.write(item.rewritten)!=item.rewritten.size() || !temp.flush())
             throw std::string("Cannot stage updated references");
         path=temp.fileName();
         temp.close();
@@ -226,6 +228,7 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
             throw std::string("Transfer: A directory already uses the destination filename: ") +
                     targetName.toStdString();
 
+        if (item.resume && item.size==existing->fileSize && matches(existing,path)) return false;
         const VelocityOverwriteDecision decision = askOverwrite(item.localPath,
                 parentPath + "\\" + targetName, false);
         if (decision == VelocityOverwriteDecision::Cancel)
@@ -251,7 +254,7 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
     return true;
 }
 
-void TransferWorker::verifyCopy(FatxFileEntry *entry,const QString &path)
+bool TransferWorker::matches(FatxFileEntry *entry,const QString &path)
 {
     QFile local(path);
     if (!entry || !local.open(QIODevice::ReadOnly) || local.size()!=entry->fileSize)
@@ -268,13 +271,26 @@ void TransferWorker::verifyCopy(FatxFileEntry *entry,const QString &path)
         xbox.addData(QByteArrayView(chunk.constData(),n));
         left-=n;
     }
-    if (pc.result()!=xbox.result()) throw std::string("SHA-256 verification failed.");
+    return pc.result()==xbox.result();
+}
+
+void TransferWorker::verifyCopy(FatxFileEntry *entry,const QString &path)
+{
+    if (!matches(entry,path)) throw std::string("SHA-256 verification failed.");
 }
 
 bool TransferWorker::copyFatxItemToLocal(const VelocityTransferItem &item)
 {
     const QString relative = normalizedRelative(item.relativePath);
-    const QString destination = QDir(localRoot).filePath(relative);
+    QString destination=localRoot;
+    for(const auto &component:relative.split('/')) {
+        if(component.isEmpty() || component=="." || component==".." ||
+            component.contains(':') || component.contains('\\') || component.endsWith('.') || component.endsWith(' '))
+            throw std::string("Unsafe extraction path.");
+        destination=QDir(destination).filePath(component);
+        QFileInfo info(destination);
+        if(info.isSymLink() || info.isJunction()) throw std::string("Destination contains a link or junction.");
+    }
 
     if (item.directory)
     {

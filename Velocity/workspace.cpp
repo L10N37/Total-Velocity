@@ -29,7 +29,7 @@ void DeviceViewer::addNavigation(bool pc, QVBoxLayout *box)
     row->addWidget(star);
     auto *filter=filters[p]=new QLineEdit;
     filter->setMaximumWidth(180);
-    filter->setPlaceholderText("Filter names  Ctrl+F");
+    filter->setPlaceholderText("Filter  Ctrl+F");
     filter->setClearButtonEnabled(true);
     row->addWidget(filter);
     box->insertLayout(0,row);
@@ -264,7 +264,9 @@ void DeviceViewer::editText(bool edit)
             data.resize(qMin<qint64>(entry->fileSize,1048577));
             if(data.size()) currentDrive->GetFatxIO(entry).ReadBytes(reinterpret_cast<BYTE*>(data.data()),data.size());
         }
-        bool binary=data.contains('\0') || QString::fromUtf8(data).toUtf8()!=data;
+        bool bom=data.startsWith("\xef\xbb\xbf");
+        QByteArray body=bom?data.mid(3):data;
+        bool binary=data.contains('\0') || QString::fromUtf8(body).toUtf8()!=body;
         if(edit && (data.size()>1048576 || binary)) throw QString("Editing requires UTF-8 text up to 1 MiB.");
         QDialog d(this);
         d.setWindowTitle(path);
@@ -279,7 +281,7 @@ void DeviceViewer::editText(bool edit)
         if(binary) {
             for(int i=0;i<qMin<qsizetype>(4096,data.size());i+=16)
                 content+=QString("%1  %2\n").arg(i,8,16,QChar('0')).arg(QString::fromLatin1(data.mid(i,16).toHex(' ')));
-        } else content=QString::fromUtf8(data);
+        } else content=QString::fromUtf8(body);
         text->setPlainText(content);
         box->addWidget(text);
         auto *buttons=new QDialogButtonBox(QDialogButtonBox::Cancel);
@@ -290,6 +292,7 @@ void DeviceViewer::editText(bool edit)
         if(!d.exec() || !edit || !text->document()->isModified()) return;
         auto bytes=text->toPlainText().toUtf8();
         if(data.contains("\r\n")) bytes.replace("\n","\r\n");
+        if(bom) bytes.prepend("\xef\xbb\xbf");
         if(bytes.size()>1048576) throw QString("Edited text exceeds 1 MiB.");
         if(pc) {
             QFile check(path);
@@ -529,7 +532,7 @@ void DeviceViewer::inspect(QString mode)
                 if(!root) throw QString("Select a FATX folder.");
                 auto *part=root->partition;
                 if(integrity) root=&part->root;
-                QBitArray seen(integrity?part->clusterCount:0);
+                QBitArray seen(integrity?part->clusterCount+1:0);
                 QSet<DWORD> folders;
                 QHash<QString,QString> names;
                 QMap<QString,quint64> sizes;
@@ -545,6 +548,7 @@ void DeviceViewer::inspect(QString mode)
                     auto p=entryPath(e), n=QString::fromStdString(e->name);
                     bool dir=e->fileAttributes & FatxDirectory;
                     if(integrity) {
+                        if(!e->partition->clusterCount) throw QString("Invalid empty partition.");
                         currentDrive->ReadClusterChain(e);
                         DWORD prev=0;
                         int runs=0;
@@ -579,7 +583,26 @@ void DeviceViewer::inspect(QString mode)
                         if(types.contains(type)) add(n,types[type]+" • "+id,p);
                         else if(n.endsWith(".xex",Qt::CaseInsensitive) || n.endsWith(".xbe",Qt::CaseInsensitive)) {
                             currentDrive->GetFileEntryMagic(e);
-                            add(n,QString("Magic %1 • ").arg(e->magic,8,16,QChar('0'))+sizeText(e->fileSize),p);
+                            QString summary=QString("Magic %1 • ").arg(e->magic,8,16,QChar('0'))+sizeText(e->fileSize);
+                            if(e->magic==0x58455832 && e->fileSize>=24) {
+                                auto file=currentDrive->GetFatxIO(e);
+                                file.SetPosition(20);
+                                DWORD headers=file.ReadDword();
+                                if(headers<=4096 && headers<=(e->fileSize-24)/8) {
+                                    for(DWORD i=0;i<headers;++i) {
+                                        DWORD key=file.ReadDword(),off=file.ReadDword();
+                                        if(key==0x00040006 && off<=e->fileSize-24) {
+                                            file.SetPosition(off+12);
+                                            auto title=file.ReadDword();
+                                            file.SetPosition(off+18);
+                                            auto disc=file.ReadByte(),total=file.ReadByte();
+                                            summary=QString("XEX2 • %1 • Disc %2/%3").arg(title,8,16,QChar('0')).toUpper().arg(disc).arg(total);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            add(n,summary,p);
                         }
                     }
                 };
@@ -587,6 +610,7 @@ void DeviceViewer::inspect(QString mode)
                 if(integrity) {
                     currentDrive->GetFreeMemory(part);
                     seen.setBit(0);
+                    seen.setBit(part->clusterCount); // Free-space scan excludes the last index.
                     for(auto range:part->freeClusterRanges) seen.fill(true,range.start,range.start+range.length);
                     add("Unaccounted clusters",QString::number(seen.count(false)),entryPath(root));
                     add("Fragmented entries",QString::number(fragments),entryPath(root));
@@ -722,7 +746,7 @@ void DeviceViewer::resumePending()
     }
     QString message="Previous destination\n"+prefs().value("pendingRoot").toString()+
         "\n\nSelected now\n"+deviceCombo->currentText()+"\n"+currentFatxPath+"\n\n"+
-        list.mid(0,8).join("\n")+QString("\n\nResume %1 selections here? Existing files will prompt.").arg(list.size());
+        list.mid(0,8).join("\n")+QString("\n\nResume %1 selections here? Files matching SHA-256 will be skipped. Differences will prompt.").arg(list.size());
     if(QMessageBox::question(this,"Resume PC files",message,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)
-        startLocalToFatx(list);
+        startLocalToFatx(list,true);
 }

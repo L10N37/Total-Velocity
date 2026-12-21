@@ -3,7 +3,11 @@
 
 typedef unsigned char BYTE;
 typedef unsigned short WORD;
+#ifdef _WIN32
+typedef unsigned long DWORD;
+#else
 typedef unsigned int DWORD;
+#endif
 static_assert(sizeof(DWORD) == 4, "FATX requires 32-bit DWORDs");
 typedef int INT32;
 typedef long long INT64;
