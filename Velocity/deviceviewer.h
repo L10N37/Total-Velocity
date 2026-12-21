@@ -6,6 +6,7 @@
 #include <QList>
 #include <QPoint>
 #include <QSet>
+#include <QHash>
 #include <QStringList>
 
 #include "Fatx/FatxDrive.h"
@@ -111,6 +112,8 @@ private:
     void toggleLocalMark(const QModelIndex &index);
     void toggleFatxMark(const QModelIndex &index);
     void toggleCurrentMark();
+    void measureMarkedFolder();
+    QHash<QString,quint64> measuredFolders;
     void markAllVisible();
     void clearActiveMarks();
     void updateMarkStatus();

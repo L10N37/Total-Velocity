@@ -253,7 +253,7 @@ void TransferQueueDialog::handleFinished(bool cancelled, const QString &error)
     doneOk=!cancelled && error.isEmpty();
     if(doneOk) originals.clear();
     persist();
-    QSettings settings("VajskiDs Consoles","Total Velocity");
+    QSettings settings(QSettings::defaultFormat(),QSettings::UserScope,"VajskiDs Consoles","Total Velocity");
     auto history=settings.value("history").toStringList();
     history.prepend(QDateTime::currentDateTime().toString(Qt::ISODate)+"\t"+
         (cancelled?"Cancelled":doneOk?"Complete":"Failed")+QString(" • %1 skipped").arg(skipped)+"\t"+root+" "+error);
@@ -335,7 +335,7 @@ void TransferQueueDialog::persist()
     if(direction!=VelocityTransferDirection::LocalToFatx) return;
     auto paths=originals;
     for(int i=0;i<queue->count();++i) paths<<queue->item(i)->text();
-    QSettings settings("VajskiDs Consoles","Total Velocity");
+    QSettings settings(QSettings::defaultFormat(),QSettings::UserScope,"VajskiDs Consoles","Total Velocity");
     settings.setValue("pending",paths);
     settings.setValue("pendingRoot",root);
 }

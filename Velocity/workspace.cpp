@@ -14,7 +14,8 @@ void DeviceViewer::addNavigation(bool pc, QVBoxLayout *box)
     auto *row=new QHBoxLayout;
     auto *bar=tabs[p]=new QTabBar;
     bar->setMovable(true);
-    bar->setTabsClosable(true);
+    bar->setTabsClosable(false);
+    connect(bar,&QTabBar::currentChanged,this,[bar]{bar->setTabsClosable(bar->count()>1);});
     bar->setExpanding(false);
     bar->setElideMode(Qt::ElideMiddle);
     bar->addTab(pc?"Home":"Drives");
@@ -50,6 +51,7 @@ void DeviceViewer::addNavigation(bool pc, QVBoxLayout *box)
     });
     connect(bar,&QTabBar::tabCloseRequested,this,[bar](int i) {
         if (bar->count()>1) bar->removeTab(i);
+        bar->setTabsClosable(bar->count()>1);
     });
     connect(star,&QToolButton::clicked,this,[star,bar,open,p] {
         QMenu menu;
@@ -749,4 +751,47 @@ void DeviceViewer::resumePending()
         list.mid(0,8).join("\n")+QString("\n\nResume %1 selections here? Files matching SHA-256 will be skipped. Differences will prompt.").arg(list.size());
     if(QMessageBox::question(this,"Resume PC files",message,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)
         startLocalToFatx(list,true);
+}
+
+void DeviceViewer::measureMarkedFolder()
+{
+    bool pc=activePane==ActivePane::Local;
+    auto idx=pc?localView->currentIndex():fatxView->currentIndex();
+    auto path=pc?localPathForIndex(idx):fatxPathForIndex(idx);
+    auto *e=pc?nullptr:idx.siblingAtColumn(0).data(EntryRole).value<FatxFileEntry*>();
+    if(pc?(!localMarks.contains(path) || !QFileInfo(path).isDir()):
+        (!fatxMarks.contains(path) || !e || !(e->fileAttributes&FatxDirectory))) return;
+    QProgressDialog progress("Calculating folder size","Cancel",0,0,this);
+    progress.setWindowModality(Qt::ApplicationModal);
+    quint64 bytes=0;
+    int count=0;
+    auto tick=[&] {
+        if(++count%128==0) {
+            progress.setLabelText(path+"\n"+sizeText(bytes));
+            QApplication::processEvents();
+            if(progress.wasCanceled()) throw std::string("Folder size cancelled");
+        }
+    };
+    try {
+        if(pc) {
+            QDirIterator it(path,QDir::Files|QDir::NoSymLinks|QDir::NoDotAndDotDot,QDirIterator::Subdirectories);
+            while(it.hasNext()) { it.next(); bytes+=it.fileInfo().size(); tick(); }
+        } else {
+            QSet<DWORD> seen;
+            std::function<void(FatxFileEntry*,int)> walk=[&](FatxFileEntry *folder,int depth){
+                if(depth>128 || seen.contains(folder->startingCluster)) throw std::string("Invalid folder chain.");
+                seen.insert(folder->startingCluster);
+                currentDrive->GetChildFileEntries(folder);
+                for(auto &f:folder->cachedFiles) if(f.nameLen!=FATX_ENTRY_DELETED) {
+                    tick();
+                    if(f.fileAttributes&FatxDirectory) walk(&f,depth+1);
+                    else bytes+=f.fileSize;
+                }
+            };
+            walk(e,0);
+        }
+        measuredFolders[path]=bytes;
+        updateMarkStatus();
+        statusBar->showMessage(path+"   "+sizeText(bytes),10000);
+    } catch(const std::string &error) {statusBar->showMessage(QString::fromStdString(error),8000);}
 }

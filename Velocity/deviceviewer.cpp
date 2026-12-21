@@ -475,6 +475,7 @@ bool DeviceViewer::eventFilter(QObject *watched, QEvent *event)
                 key->modifiers() == Qt::NoModifier)
         {
             toggleCurrentMark();
+            if(key->key()==Qt::Key_Space) measureMarkedFolder();
             return true;
         }
         if (key->key() == Qt::Key_A && key->modifiers() == Qt::ControlModifier)
@@ -778,6 +779,7 @@ void DeviceViewer::refreshLocal()
 void DeviceViewer::LoadDrives()
 {
     held.clear();
+    measuredFolders.clear();
     if (changingDevice)
         return;
     changingDevice = true;
@@ -855,6 +857,7 @@ void DeviceViewer::selectDrive(int index)
         while(tabs[1]->count()>1) tabs[1]->removeTab(1);
     }
     currentDrive = loadedDrives.at(index);
+    measuredFolders.clear();
     fatxMarks.clear();
     updateMarkStatus();
     driveNameEdit->setText(driveDisplayName(currentDrive));
@@ -1077,6 +1080,7 @@ void DeviceViewer::updateMarkStatus()
         const QFileInfo info(path);
         if (info.isFile())
             localBytes += static_cast<quint64>(info.size());
+        else localBytes+=measuredFolders.value(path);
     }
     if (localMarkLabel)
     {
@@ -1099,6 +1103,7 @@ void DeviceViewer::updateMarkStatus()
             FatxFileEntry *entry = item->data(0, EntryRole).value<FatxFileEntry*>();
             if (entry && !(entry->fileAttributes & FatxDirectory))
                 fatxBytes += entry->fileSize;
+            else if(entry) fatxBytes+=measuredFolders.value(entryPath(entry));
         }
     }
     if (fatxMarkLabel)
@@ -1277,6 +1282,7 @@ void DeviceViewer::startTransfer(VelocityTransferDirection direction,
         QMessageBox::information(this, "Nothing to copy", "The selection contains no copyable files.");
         return;
     }
+    measuredFolders.clear();
     auto *dialog = new TransferQueueDialog(direction, currentDrive,
             QDir(localPathEdit->text()).absolutePath(), currentFatxPath, items, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);

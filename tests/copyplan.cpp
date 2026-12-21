@@ -1,3 +1,6 @@
+#ifndef APP_VERSION
+#define APP_VERSION "test"
+#endif
 #include "copyplan.h"
 #include "support.h"
 #include <QTemporaryDir>

@@ -7,7 +7,7 @@ The Donate tab opens PayPal in your browser for optional AUD donations to **foxe
 
 Use disposable images or backed-up test disks for evaluation. The Windows candidate workflow builds a portable ZIP, runs disk image and update tests, and uploads a build artifact. It has no release publishing step.
 
-- Use Ctrl+T and Ctrl+W for tabs, Ctrl+F to filter a pane, Alt+F7 to search recursively and the star to save a location. Tab changes panes. Right-click column headings to choose columns.
+- Use Ctrl+T and Ctrl+W for tabs, Ctrl+F to filter a pane, Alt+F7 to search recursively and the star to save a location. Tab changes panes. Space marks and measures a folder. Insert marks without scanning. Right-click column headings to choose columns.
 - F3 previews text or binary files. F4 edits UTF-8 text up to 1 MiB and saves a local backup before changing Xbox files. F5 copies across panes. F6 moves within a filesystem. F7 creates a folder and F8 deletes. Ctrl+M previews a batch rename. Ctrl+C and Ctrl+V copy between panes. Ctrl+X and Ctrl+V move within a filesystem.
 - PC to Xbox copies preview FATX name changes and rewrite supported GDI, CUE and M3U references in the outgoing data. Include all tracks together. Conversion logs are in the application data folder. Batch Rename is separate and does not rewrite references.
 - Use Tools to enable SHA-256 verification. During an upload, add more PC items and drag them into order. Review the next batch after completion. Transfer history can replay the last pending upload into a confirmed destination. Resume skips SHA-256 matches and prompts on differences. A new upload replaces that pending list. The device cursor remains exclusive while transferring.
