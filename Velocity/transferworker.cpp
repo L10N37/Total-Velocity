@@ -241,6 +241,8 @@ bool TransferWorker::copyLocalItemToFatx(const VelocityTransferItem &item)
         if (decision == VelocityOverwriteDecision::Skip)
             return false;
 
+        if (QFileInfo(path).size() != static_cast<qint64>(item.size))
+            throw std::string("PC source size changed during confirmation. Please retry.");
         FatxIO destination = drive->GetFatxIO(existing);
         destination.ReplaceFile(path.toStdString(), backendProgress, this);
     }

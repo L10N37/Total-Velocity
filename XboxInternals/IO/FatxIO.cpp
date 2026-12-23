@@ -1,4 +1,5 @@
 #include <filesystem>
+#include <ctime>
 #include <memory>
 #include <cstring>
 #include "FatxIO.h"
@@ -524,12 +525,28 @@ void FatxIO::replaceData(std::string sourcePath, void (*progress)(void *, DWORD,
         readSector(sector, changed);
         if (memcmp(original, changed, sizeof(original)))
             throw std::string("FATX: Directory changed during replacement.");
-        // Update just the two big-endian fields in one full sector write.
+        // Commit the FATX write time with the new chain. Preserve creation/access.
+        const auto now = std::time(nullptr);
+        std::tm local{};
+#ifdef _WIN32
+        if (localtime_s(&local, &now) != 0)
+#else
+        if (!localtime_r(&now, &local))
+#endif
+            throw std::string("FATX: Could not read local time.");
+        if (local.tm_year < 80 || local.tm_year > 207)
+            throw std::string("FATX: System clock outside supported date range.");
+        const DWORD modified = (DWORD(local.tm_year - 80) << 25)
+                | (DWORD(local.tm_mon + 1) << 21) | (DWORD(local.tm_mday) << 16)
+                | (DWORD(local.tm_hour) << 11) | (DWORD(local.tm_min) << 5)
+                | DWORD(local.tm_sec / 2);
         const DWORD start = count ? fresh.front() : 0;
         MemoryIO fields(changed + offset, FATX_ENTRY_SIZE);
         fields.SetPosition(44);
         fields.Write(start);
         fields.Write(size);
+        fields.SetPosition(56);
+        fields.Write(modified);
         try
         {
             device->SetPosition(sector);
@@ -561,6 +578,7 @@ void FatxIO::replaceData(std::string sourcePath, void (*progress)(void *, DWORD,
         entry->clusterChain.swap(fresh);
         entry->startingCluster = start;
         entry->fileSize = size;
+        entry->lastWriteDate = modified;
         entry->magic = 0;
         ReleaseClusters(device, part, fresh);
         maxReadConsecutive = 0;

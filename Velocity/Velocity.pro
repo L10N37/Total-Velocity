@@ -17,7 +17,7 @@ win32:UI_DIR = ../Velocity
 # application version
 VERSION = 1.0.0.0
 DEFINES += VERSION=\\\"$$VERSION\\\"
-DEFINES += APP_VERSION=\\\"1.0.0-rc.2\\\"
+DEFINES += APP_VERSION=\\\"1.0.0-rc.3\\\"
 
 # linking against botan (and adding to include path)
 win32 {

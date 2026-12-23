@@ -19,6 +19,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDate>
+#include <QTime>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -57,6 +58,19 @@
 
 namespace
 {
+// Queueing a copy never authorizes the drag source to remove its files.
+bool acceptCopy(QDropEvent *event)
+{
+    if (!event->possibleActions().testFlag(Qt::CopyAction))
+    {
+        event->ignore();
+        return false;
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+    return true;
+}
+
 QString cleanFatxPath(QString path)
 {
     path.replace('/', '\\');
@@ -222,6 +236,7 @@ QWidget *DeviceViewer::buildLocalPane()
     localView->setIndentation(0);
     localView->setUniformRowHeights(true);
     localView->setDragEnabled(true);
+    localView->setDefaultDropAction(Qt::CopyAction);
     localView->setAcceptDrops(true);
     localView->setDragDropMode(QAbstractItemView::DragDrop);
     localView->setDropIndicatorShown(true);
@@ -290,6 +305,7 @@ QWidget *DeviceViewer::buildFatxPane()
     fatxView->setIndentation(0);
     fatxView->setUniformRowHeights(true);
     fatxView->setDragEnabled(true);
+    fatxView->setDefaultDropAction(Qt::CopyAction);
     fatxView->setAcceptDrops(true);
     fatxView->setDragDropMode(QAbstractItemView::DragDrop);
     fatxView->setContextMenuPolicy(Qt::NoContextMenu);
@@ -402,15 +418,14 @@ void DeviceViewer::wireUi()
         for (const QUrl &url : event->mimeData()->urls())
             if (url.isLocalFile())
                 paths << url.toLocalFile();
-        if (!paths.isEmpty())
-        {
-            event->acceptProposedAction();
+        if (!paths.isEmpty() && acceptCopy(event))
             startLocalToFatx(paths);
-        }
     });
     connect(fatxView, &DragDropTreeWidget::dragEntered, this, [this](QDragEnterEvent *event) {
         if (currentFatxDirectory && event->mimeData()->hasUrls())
-            event->acceptProposedAction();
+            acceptCopy(event);
+        else
+            event->ignore();
     });
 }
 
@@ -564,19 +579,14 @@ bool DeviceViewer::eventFilter(QObject *watched, QEvent *event)
         }
     }
 
-    if (localViewport)
+    if (localViewport && (event->type() == QEvent::DragEnter ||
+            event->type() == QEvent::DragMove || event->type() == QEvent::Drop))
     {
-        if ((event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove) &&
-                static_cast<QDropEvent*>(event)->mimeData()->hasFormat("application/x-velocity-fatx"))
+        auto *drop = static_cast<QDropEvent*>(event);
+        if (drop->mimeData()->hasFormat("application/x-velocity-fatx"))
         {
-            static_cast<QDropEvent*>(event)->acceptProposedAction();
-            return true;
-        }
-        if (event->type() == QEvent::Drop &&
-                static_cast<QDropEvent*>(event)->mimeData()->hasFormat("application/x-velocity-fatx"))
-        {
-            static_cast<QDropEvent*>(event)->acceptProposedAction();
-            startFatxToLocal(selectedFatxEntries());
+            if (acceptCopy(drop) && event->type() == QEvent::Drop)
+                startFatxToLocal(selectedFatxEntries());
             return true;
         }
     }
@@ -720,7 +730,7 @@ void DeviceViewer::loadFatxDirectory(FatxFileEntry *directory)
             const MSTime modified = DWORDToMSTime(entry.lastWriteDate);
             const QDate date(modified.year, modified.month, modified.monthDay);
             if (date.isValid())
-                item->setText(3, date.toString("yyyy-MM-dd")+" "+QTime(modified.hours,modified.minutes,modified.seconds).toString("HH:mm:ss"));
+                item->setText(3, date.toString("yyyy-MM-dd")+" "+QTime(modified.hours,modified.minutes,modified.seconds * 2).toString("HH:mm:ss"));
             item->setData(0, EntryRole, QVariant::fromValue(&entry));
             item->setData(0, DirectoryRole, isDirectory);
             item->setData(0, PathRole, entryPath(&entry));

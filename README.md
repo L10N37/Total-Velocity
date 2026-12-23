@@ -1,7 +1,13 @@
 # Total Velocity
-**V1.0.0 RC2 · Developed by VajskiDs Consoles**
+**V1.0.0 RC3 · Developed by VajskiDs Consoles**
 
 The Donate tab opens PayPal in your browser for optional AUD donations to **foxea88@gmail.com**. Total Velocity retains the original Velocity credits and licence.
+
+## New in 1.0.0 RC3
+
+- FATX replacements update the modified time in the verified directory write. The Xbox pane displays the two-second FATX time correctly.
+- Xbox transfers use copy-only drag-and-drop. Overwrite prompts name the destination and default to Cancel.
+- Check the source size again after the overwrite prompt. A reported PC file truncation has not been reproduced. Keep backups of important files.
 
 ## New in 1.0.0 RC2
 
@@ -13,7 +19,7 @@ The Donate tab opens PayPal in your browser for optional AUD donations to **foxe
 
 ## Working with the V1 candidate
 
-Use disposable images or backed-up test disks for evaluation. The Windows candidate workflow builds a portable ZIP, runs disk image and update tests, and uploads a build artifact. RC2 is published only after these checks pass.
+Use disposable images or backed-up test disks for evaluation. The Windows candidate workflow builds a portable ZIP, runs disk image and update tests, and uploads a build artifact. RC3 is published only after these checks pass.
 
 - Use Ctrl+T and Ctrl+W for tabs, Ctrl+F to filter a pane, Alt+F7 to search recursively and the star to save a location. Tab changes panes. Space marks and measures a folder. Insert marks without scanning. Right-click column headings to choose columns.
 - F3 previews text or binary files. F4 edits UTF-8 text up to 1 MiB and saves a local backup before changing Xbox files. F5 copies across panes. F6 moves within a filesystem. F7 creates a folder and F8 deletes. Ctrl+M previews a batch rename. Ctrl+C and Ctrl+V copy between panes. Ctrl+X and Ctrl+V move within a filesystem.
@@ -28,7 +34,7 @@ Use disposable images or backed-up test disks for evaluation. The Windows candid
 
 ![Total Velocity dual-pane storage manager](images/screenshot1.png)
 
-Previous public release: **1.0.0-rc.1**
+Previous public release: **1.0.0-rc.2**
 
 Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
 
@@ -129,10 +135,10 @@ See [VELOCITY_STORAGE_MANAGER.md](VELOCITY_STORAGE_MANAGER.md) for implementatio
 
 - Application: **Total Velocity**
 - Repository: **Total-Velocity**
-- Version: **1.0.0-rc.2**
-- Git tag: **v1.0.0-rc.2**
-- Release title: **Total Velocity 1.0.0 RC2**
-- Windows package: **Total-Velocity-v1.0.0-rc.2-windows-x64.zip**
+- Version: **1.0.0-rc.3**
+- Git tag: **v1.0.0-rc.3**
+- Release title: **Total Velocity 1.0.0 RC3**
+- Windows package: **Total-Velocity-v1.0.0-rc.3-windows-x64.zip**
 
 ---
 
