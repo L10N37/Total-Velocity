@@ -1,148 +1,60 @@
 # Total Velocity
 
-**Total Commander-style file management for Xbox 360 FATX storage.**
+A dual-pane file manager for Xbox 360 FATX drives. Browse your PC and Xbox drive side by side, transfer files, back up saves and inspect disk usage.
 
-![Total Velocity dual-pane storage manager](images/screenshot1.png)
+**[Download 1.0.0 RC3 for Windows x64](https://github.com/L10N37/Total-Velocity/releases/download/v1.0.0-rc.3/Total-Velocity-v1.0.0-rc.3-windows-x64.zip)** · [Release notes and older versions](https://github.com/L10N37/Total-Velocity/releases)
 
-Current release: **0.3.4-alpha**
+![Total Velocity showing the PC and Xbox drive side by side](images/screenshot1.png)
 
-Total Velocity is a modernized fork of Velocity focused on managing physical Xbox 360 storage. It retains the XboxInternals backend and original Velocity tools while replacing the old Device Viewer workflow with a native Qt 6 dual-pane file manager.
+## Quick start
 
-## New in 0.3.4-alpha
+1. Extract the ZIP and run `Total-Velocity.exe` from the `release` folder. Windows requires administrator access to read physical drives.
+2. Click **Reload Devices** and check the drive model and capacity before selecting it.
+3. Open the destination folder, then select the files in the source pane. Press **F5** or drag them across to copy. Check the destination before confirming an overwrite.
 
-- Overwrites update the FATX modified timestamp. The Xbox pane now shows the time down to seconds.
-- Dragging files between PC and Xbox requests a copy only. Overwrite prompts identify the destination and default to Cancel.
-- The transfer stops if the PC file size changes between queueing and the pre-copy checks. Keep backups of important files. A report of PC source truncation remains under investigation.
+For updates, use **Help → Check for Updates**. To update manually, close Total Velocity and copy the **contents** of the extracted `release` folder into your existing installation folder.
 
-## New in 0.3.3-alpha
+## Xbox drive layout
 
-- FATX replacements use a separate cluster chain. The app verifies the new data before switching the directory entry and releasing the old clusters. Leave free space for the largest replacement file.
-- Existing PC files are replaced only after extraction succeeds. Transfer errors include the relative path.
-- Empty removable readers no longer interrupt disk detection on supported devices.
-- A replacement protects one file at a time. It cannot recover previously deleted files or guarantee recovery after power loss. Back up save folders before updating an emulator.
+| Total Velocity | Xbox 360 | Common uses |
+| --- | --- | --- |
+| `Drive:\Content\` | `Hdd1:\` | Games, apps, emulators and `launch.ini` |
+| `Drive:\System Partition\` | `HddX:\` | Original Xbox backwards compatibility files under `Compatibility\` |
 
-## New in 0.3.2-alpha
+## Keyboard shortcuts in RC3
 
-- Updates replace files in the folder containing the running executable. Each file is verified before restart. If copying fails, the updater attempts to restore the previous files.
-- The ZIP contains one enclosing `release` folder for compatibility with older installers. For manual installation copy its **contents** into the app directory.
+| Action | Shortcut |
+| --- | --- |
+| Switch panes | Tab |
+| Open or close a tab | Ctrl+T / Ctrl+W |
+| Filter the current folder or search subfolders | Ctrl+F / Alt+F7 |
+| Mark an item and measure folder size | Space |
+| Mark an item without scanning | Insert |
+| Preview or edit a file | F3 / F4 |
+| Copy across panes | F5 |
+| Move within the same filesystem | F6 |
+| Create a folder or delete selected items | F7 / F8 |
+| Preview a batch rename | Ctrl+M |
 
-## New in 0.3.1-alpha
+## Transfers and backups
 
-- On Windows, open the workspace first and click **Reload Devices** to scan. Slow Windows device requests can still delay a manual scan.
-- A failed physical disk probe now reports the disk number and skips that disk. Failed length queries include both Windows error codes.
-- Reopening an existing Windows workspace attempts to bring it forward. Startup and shutdown stages are logged in the app's local data folder.
+- FATX names are limited to 42 characters and each file must be smaller than 4 GiB. Review proposed filename changes before copying. Include all tracks with GDI, CUE and M3U files so RC3 can update references in the Xbox copy.
+- Enable **SHA-256 verification** under **Tools** to compare file contents. Resume skips matching files and prompts when contents differ.
+- Leave enough free space for the largest file being replaced. Total Velocity verifies the replacement before releasing the old file’s space.
+- Back up saves and important PC files first. A user reported a shortened PC file during an overwrite. Tests have yet to reproduce it. If a new upload fails, check for a zero-byte destination before retrying.
 
-## New in 0.3.0-alpha
+## Formatting
 
-- Commander-style flat directory panes. Double-click a directory to enter it instead of expanding a recursive tree.
-- Persistent mark-based transfers: right-click an item to toggle its red transfer mark, use Space/Insert from the keyboard, or retain standard Ctrl/Shift selection when preferred.
-- System, Light and Dark appearance modes under **Settings → Appearance**.
-- The storage manager opens maximized as the main workspace while the original Velocity tools remain available from the menus.
-- Rolling transfer telemetry with bytes per second and files per second.
-- Small-file workloads now report FATX-entry activity instead of misleading near-zero speeds and multi-hour ETAs.
-- Built-in GitHub release checks at startup and through **Help → Check for Updates**.
-- Optional Windows auto-install for matching release ZIPs whose exact size and SHA-256 digest are published by GitHub; unverified assets remain download-only.
-- The Windows executable now always requests Administrator access before its first physical-drive scan. Updated builds are also relaunched elevated.
+**Formatting permanently erases the selected disk.** Check its number, model, serial and capacity. Read the [formatting guide](FORMATTER.md) before proceeding.
 
-The transfer telemetry is observational only. FATX allocation, write, flush and file-boundary-safe cancellation behaviour are unchanged.
+The Windows formatter supports Xbox 360 RGH/JTAG drives with 512-byte logical sectors up to 2 TB. It cannot prepare retail-console security sectors or format Original Xbox drives. Larger XL drives remain unverified.
 
-## Formatter and allocator work from 0.2.1-alpha
+## Development and credits
 
-- Guarded Windows erase-and-format workflow for eligible Xbox 360 RGH/JTAG disks.
-- Accepts completely RAW disks, disposable MBR/GPT disks, and existing or partial XTAF layouts.
-- Re-checks physical-disk identity and safety state immediately before the first write.
-- Blocks the detected Windows system disk, active/EFI/platform-required boot layouts, read-only disks, virtual disks, Storage Spaces, native 4Kn media, disks below 8 GiB, and disks above the standard 2 TB limit.
-- Locks and dismounts mounted volumes before removing an eligible Windows partition layout.
-- Creates the FATXplorer-style two-volume layout: `Content` (Hdd1) and `System Partition` (HddX).
-- Leaves optional System Auxiliary and System Extended regions unformatted and clears stale XTAF headers from them.
-- Writes the complete FAT and root directory, flushes the physical disk, and reads critical metadata back for verification.
-- Dedicated formatter worker thread with stage and byte progress.
-- Exact disk identity display, multiple destructive warnings, and typed `ERASE PHYSICALDRIVE#` confirmation.
-- Account-free MSYS2 release build now produces `Total-Velocity.exe` and deploys its recursive runtime DLL dependencies.
-- Editable Xbox FATX drive name with refresh persistence.
+[Build and test](BUILD_AND_TEST.md) · [Storage manager internals](VELOCITY_STORAGE_MANAGER.md) · [RC3 source](https://github.com/L10N37/Total-Velocity/tree/v1.0.0-rc.3)
 
-The formatter was hardware-tested on a completely RAW 1 TB WDC SATA SSD through a USB NGFF/SATA adapter. It completed successfully and Total Velocity detected only the expected `Content` and `System Partition` XTAF volumes afterward. During the subsequent content transfer, throughput remained sustained through dense runs of small files; the former allocation path had reduced observed write speed by roughly half in those sections. See [FORMATTER.md](FORMATTER.md) before using it.
+Total Velocity is developed by **VajskiDs Consoles**. It builds on [Velocity](https://github.com/hetelek/Velocity) by Stevie Hetelekides (Hetelek), Adam Spindler (Experiment5X) and [contributors](https://github.com/hetelek/Velocity/graphs/contributors). The original package and profile tools use XboxInternals for FATX, STFS, XDBF, YTGR, SVOD and GDFX.
 
-## Storage manager foundation from 0.1.0-alpha
+The **Donate** tab in RC3 opens PayPal for optional donations in AUD.
 
-- Dual-pane PC and Xbox 360 file manager inspired by Total Commander.
-- Ctrl/Shift multi-selection and Ctrl+A.
-- Recursive multi-file and multi-folder transfers in both directions.
-- Copy buttons, F5, drag and drop, and context-menu operations.
-- Back, Forward, Up, editable paths, Refresh and sortable columns.
-- New Folder, Rename and Delete on both panes, plus FATX Properties.
-- Threaded transfer queue with current-file and overall progress.
-- Transferred bytes, speed and ETA reporting.
-- Pause and file-boundary-safe Cancel.
-- Replace, Replace All, Skip, Skip All and Cancel conflict handling.
-- Empty-directory and zero-byte-file support.
-- Administrator-elevated Windows raw-disk access.
-- Protection against copying `launch.ini` to System Partition/HddX.
-- Compact FATX free-cluster tracking suitable for large drives.
-- Correct cluster release when files are deleted or truncated.
-- Sustained large-drive write throughput during high-count small-file workloads, avoiding the pronounced slowdown seen with the former free-cluster allocation path.
-- Account-free Windows builds using MSYS2 UCRT64, Qt 6, MinGW and Botan 3.
-- Fixed the legacy `MultiFileIO`/`SvodMultiFileIO` include-guard collision exposed by modern compilers.
-
-## Existing Velocity features retained
-
-The original package, profile and Xbox file-format tools remain available. Total Velocity continues to use XboxInternals for FATX, STFS, XDBF, YTGR, SVOD, GDFX and Xbox-specific cryptography.
-
-This release modernizes storage management without replacing the existing parsers and Xbox file-format tools.
-
-## Important safety notes
-
-- `launch.ini` belongs at `Drive:\Content\` (Hdd1), not `System Partition` (HddX).
-- Formatting permanently erases the selected physical disk. Verify its model, serial, capacity and disk number before confirming.
-- The formatter is restricted to Xbox 360 RGH/JTAG use, 512-byte logical sectors and the standard layout up to 2 TB. It does not create a Microsoft-signed security sector and cannot turn an arbitrary disk into a retail-console drive.
-- Total Velocity 0.3.4 Alpha is intended for Xbox 360 storage only. It does not format Original Xbox disks.
-- Successfully tested with a FATXplorer-formatted 2 TB internal SSD using a complete 43,615-file / approximately 135.9 GB transfer.
-- The new two-volume formatter was tested on a completely RAW 1 TB physical SSD.
-- Xbox 360 XL drives larger than 2 TB remain experimental and unverified.
-- FATX files must be smaller than 4 GiB.
-- FATX file and folder names are limited to 42 characters.
-- Begin with disposable test data before transferring an important drive.
-
-See [BUILD_AND_TEST.md](BUILD_AND_TEST.md) for the account-free Windows build and staged hardware-testing procedure.
-
-See [VELOCITY_STORAGE_MANAGER.md](VELOCITY_STORAGE_MANAGER.md) for implementation details and current limitations.
-
-## Release naming
-
-- Application: **Total Velocity**
-- Repository: **Total-Velocity**
-- Version: **0.3.4-alpha**
-- Git tag: **v0.3.4-alpha**
-- Release title: **Total Velocity 0.3.4 Alpha**
-- Windows package: **Total-Velocity-v0.3.4-alpha-windows-x64.zip**
-
----
-
-# Original Velocity README
-
-The original project README is preserved below for history, attribution and licensing context.
-
-About
------
-Developed mainly by Stevie Hetelekides(Hetelek) and Adam Spindler(Experiment5X). For a full list of the contributors of Velocity, view the [contributors graph](https://github.com/hetelek/Velocity/graphs/contributors).
-
-Velocity is a cross-platform application built using the Qt framework, that allows you to browse and edit Xbox 360 files. Velocity's backend is handled by the XboxInternals library, which currently supports the following Xbox file formats:
-
-- Xbox-specific cryptography
-- XDBF
-- YTGR
-- FATX
-- STFS
-- Xbox disc formats
-  - SVOD
-  - GDFX
-
-Other individual files specific to the Xbox 360 are supported, including the Account file and other minor ones.
-
-Licensing Information
----------------------
-Velocity is licensed and distributed under the GNU General Public License (v3).
-
-Velocity is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
-
-If no copy of the GNU General Public License was recieved with this program (FILE: COPYING), it is available at <http://www.gnu.org/licenses/>.
+Licensed under the [GNU General Public License, version 3 or later](COPYING).
