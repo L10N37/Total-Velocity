@@ -1,6 +1,6 @@
 # Run from repository root in Windows PowerShell 5.1 after packaging.
 $ErrorActionPreference = 'Stop'
-$zip = (Resolve-Path '.\Total-Velocity-v0.3.3-alpha-windows-x64.zip').Path
+$zip = (Resolve-Path '.\Total-Velocity-v0.3.4-alpha-windows-x64.zip').Path
 $legacy = (git show v0.3.1-alpha:Velocity/updatemanager.cpp) -join "`n"
 $legacy = ($legacy -split 'const QString scriptText = QString\(')[1]
 $legacy = ($legacy -split '\.arg\(powershellLiteral')[0]

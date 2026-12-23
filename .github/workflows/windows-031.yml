@@ -1,4 +1,4 @@
-name: Build and publish Total Velocity 0.3.3 alpha
+name: Build and publish Total Velocity 0.3.4 alpha
 on:
   push:
     branches: [master]
@@ -28,7 +28,7 @@ jobs:
         run: |
           .\build_windows.ps1 -Jobs 4
           .\package-release.ps1
-          Expand-Archive .\Total-Velocity-v0.3.3-alpha-windows-x64.zip verify
+          Expand-Archive .\Total-Velocity-v0.3.4-alpha-windows-x64.zip verify
           foreach ($file in 'Total-Velocity.exe','XboxInternals.dll','Qt6Core.dll','platforms\qwindows.dll') {
             if (!(Test-Path "verify\release\$file")) { throw "Missing $file" }
           }
@@ -48,8 +48,8 @@ jobs:
         run: .\tests\windows-update.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Total-Velocity-v0.3.3-alpha-windows-x64
-          path: Total-Velocity-v0.3.3-alpha-windows-x64.zip
+          name: Total-Velocity-v0.3.4-alpha-windows-x64
+          path: Total-Velocity-v0.3.4-alpha-windows-x64.zip
           if-no-files-found: error
           compression-level: 0
       - name: Publish replacement Windows archive
@@ -57,10 +57,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $zip = 'Total-Velocity-v0.3.3-alpha-windows-x64.zip'
+          $zip = 'Total-Velocity-v0.3.4-alpha-windows-x64.zip'
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ((gh api repos/L10N37/Total-Velocity/commits/master --jq .sha) -ne $env:GITHUB_SHA) { throw 'Release head changed' }
-          gh release create v0.3.3-alpha $zip --target master --prerelease --title 'Total Velocity 0.3.3 Alpha' --notes "FATX overwrites now stage and verify a new cluster chain before replacing the directory entry. Allow space for one replacement file. Existing PC files are saved through a temporary file. Includes removable reader detection and better error reporting. Back up saves before updating. This release cannot restore previously deleted data. SHA-256 $sha"
+          gh release create v0.3.4-alpha $zip --target $env:GITHUB_SHA --prerelease --title 'Total Velocity 0.3.4 Alpha' --notes "FATX overwrites update the modified timestamp. The Xbox pane now displays date and time. Drag-and-drop between PC and Xbox is copy-only. Overwrite prompts show the destination and default to Cancel. Added PC source size checks. A report of PC file truncation remains unconfirmed. Back up important files before testing. SHA-256 $sha"
           if ($LASTEXITCODE) { throw 'Publish failed' }
-          $asset = gh release view v0.3.3-alpha --json assets --jq '.assets[0]' | ConvertFrom-Json
+          $asset = gh release view v0.3.4-alpha --json assets --jq '.assets[0]' | ConvertFrom-Json
           if ($asset.name -ne $zip -or $asset.digest -ne "sha256:$sha" -or $asset.size -ne (Get-Item $zip).Length) { throw 'Asset mismatch' }

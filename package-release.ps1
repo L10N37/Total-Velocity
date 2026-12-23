@@ -1,6 +1,6 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')]
-    [string]$Version = "0.3.3-alpha"
+    [string]$Version = "0.3.4-alpha"
 )
 
 $ErrorActionPreference = "Stop"
